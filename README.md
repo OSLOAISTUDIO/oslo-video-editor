@@ -40,8 +40,9 @@ de edição, várias brands, cada uma com seu **Código de Edição**, e quatro 
    /plugin install oslo-video@oslo
    ```
 6. Opcional, Kapwing/Descript: `/mcp` → `kapwing` (ou `descript`) → **Authenticate** com a conta da OSLO.
-7. **Setup da empresa:** `/oslo-video:setup [NOMEEMPRESA]` — pasta das brands, backup no Google Drive
-   (padrão) e modelo dos Agents. Grava `~/.oslo-video.json`.
+7. **Setup da empresa:** `/oslo-video:setup [NOMEEMPRESA]` — passo a passo guiado: dependências, pasta
+   das brands, backup no Google Drive (padrão), modelos, login de Kapwing/Descript em `/mcp` e teste
+   das trilhas. Termina com uma checklist de pendências. Nenhuma chave de API: o Openverse é anônimo.
 8. Teste: peça "checa a instalação do oslo video" — o Orquestrador roda `oslo_video.py check`.
 
 Onde ficam os dados: `[pasta do setup]/brands/[BRAND]/` (sugestão `~/[NOMEEMPRESA]-Video`). Pode ser

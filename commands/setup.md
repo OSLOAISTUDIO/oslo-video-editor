@@ -1,5 +1,5 @@
 ---
-description: Configura o OSLO. Video na empresa — nome, pasta das brands, backup no Google Drive e modelo dos Agents.
+description: Setup guiado do OSLO. Video na empresa — dependências, pasta das brands, backup no Google Drive, modelos, contas dos editores online e trilhas, com checklist final.
 argument-hint: [nome da empresa]
 model: claude-opus-5-5
 ---

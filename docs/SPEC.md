@@ -213,7 +213,7 @@ Toda entrega informa brand, lente, backend e versão do Código; caminhos dos ar
 
 ### 6.5 Setup, armazenamento e backup (Fluxo 0)
 
-O sistema é entregue a outras empresas. Na primeira execução, o Orquestrador exige o setup e grava ~/.oslo-video.json:
+O sistema é entregue a outras empresas. Na primeira execução, o Orquestrador exige o setup: um passo a passo guiado em oito etapas (dependências, empresa, pasta raiz, backup, modelos, formas de editar com login de Kapwing/Descript em /mcp, teste das trilhas, checklist final com pendências). Nenhuma chave de API é pedida no chat: o Openverse é anônimo (100 buscas/min, 1.000/dia) e os demais serviços usam login na tela oficial. O setup grava ~/.oslo-video.json:
 
 | Campo | Pergunta | Padrão |
 |---|---|---|

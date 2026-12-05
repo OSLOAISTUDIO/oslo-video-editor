@@ -89,20 +89,40 @@ Escolha **kapwing** e clique em **Authenticate**. O navegador abre: entre com a 
 
 ### 2.7 Configurar a empresa (obrigatório na primeira vez)
 
-Depois de instalar, rode:
+Depois de instalar o plugin, rode:
 
 ```
 /oslo-video:setup [NOMEEMPRESA]
 ```
 
-O Claude faz quatro perguntas e grava as respostas em um arquivo de configuração do computador (`~/.oslo-video.json`):
+O Claude conduz um passo a passo, uma etapa por vez, e no fim mostra uma checklist com o que ficou pronto e o que ficou pendente. As respostas ficam gravadas no computador (`~/.oslo-video.json`).
 
-1. **Nome da empresa.**
-2. **Onde salvar as brands e os vídeos** (veja a seção 2.8). Sugestão: `~/[NOMEEMPRESA]-Video`.
-3. **Pasta de backup no Google Drive** (seção 2.9). É o padrão do sistema: tudo o que for criado ganha uma cópia na nuvem.
-4. **Modelos do Claude** de cada Agent (seção 2.10). O padrão já vem configurado; responda "manter" se não quiser mudar.
+| Etapa | O que o Claude pede ou faz | Cadastro, login ou chave |
+|---|---|---|
+| 1. Dependências | Verifica ffmpeg, faster-whisper e pycapcut e, com sua autorização, instala o que falta | Nenhum |
+| 2. Empresa | Nome da empresa | Nenhum |
+| 3. Pasta das brands | Onde salvar brands e vídeos (seção 2.8) | Nenhum |
+| 4. Backup | Pasta no Google Drive (seção 2.9) | Login no app Google Drive para desktop, com a conta da empresa |
+| 5. Modelos | Mostra os modelos de cada Agent (seção 2.10) | Nenhum |
+| 6. Formas de editar | Pergunta quais vai usar: Claude, Kapwing, Descript, CapCut | Kapwing e Descript: conta no serviço e login em /mcp. CapCut: app instalado |
+| 7. Trilhas | Testa a busca de músicas | Nenhum: o Openverse não tem cadastro nem chave |
+| 8. Resumo | Checklist final com pendências | — |
 
-Se você pedir uma edição antes do setup, o Claude faz essas perguntas primeiro. Para mudar algo depois, rode `/oslo-video:setup` de novo.
+> O Claude nunca pede senha, token ou chave de API no chat. Todo login é feito por você, na tela oficial de cada serviço. Para usar o sistema, a empresa só precisa de uma conta Claude com acesso ao Claude Code.
+
+**Contas por serviço:**
+
+| Serviço | Precisa de conta? | Como conectar |
+|---|---|---|
+| Claude Code | Sim | Plano Claude com Claude Code (login no app ou no terminal) |
+| Openverse (trilhas) | Não | Nada a fazer. Limite de uso anônimo: 100 buscas por minuto e 1.000 por dia, suficiente para o dia a dia |
+| Google Drive (backup) | Sim | App Google Drive para desktop, logado com a conta da empresa |
+| Kapwing | Sim, se usar a forma 3 | /mcp → kapwing → Authenticate |
+| Descript | Sim, se usar a forma 3 | /mcp → descript → Authenticate |
+| CapCut | Conta do próprio CapCut, se usar a forma 2 | Nada a conectar: o sistema grava o projeto na pasta do CapCut |
+| YouTube Audio Library | Conta Google com YouTube Studio | Download manual das faixas (seção 9) |
+
+Se você pedir uma edição antes do setup, o Claude faz o setup primeiro. Para mudar algo depois, rode `/oslo-video:setup` de novo: ele mostra a configuração atual e pergunta o que mudar.
 
 ### 2.8 Onde salvar as brands e os vídeos
 

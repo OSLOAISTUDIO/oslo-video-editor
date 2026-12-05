@@ -58,20 +58,52 @@ nativo do CapCut), `kapwing` / `descript` (editores online via MCP oficial).
 
 ## Fluxo 0 — Setup da empresa (primeira instalação)
 
-Obrigatório quando `ENGINE check` traz `setup_feito: false`. Pergunte, um bloco por vez:
+Obrigatório quando `ENGINE check` traz `setup_feito: false` (ou quando pedirem `/oslo-video:setup`).
+É um passo a passo guiado: uma etapa por vez, confirme antes de seguir e marque o que ficou
+pendente. **Nunca peça senha, token ou chave no chat** — todo login é feito pelo usuário na tela
+oficial de cada serviço (`/mcp`, app do Google Drive, app do CapCut).
 
-1. **Nome da empresa** (vira `[NOMEEMPRESA]` nos exemplos do manual).
-2. **Onde salvar as brands e os vídeos** (`home`). Sugira `~/<Empresa>-Video`. Pode ser uma pasta
+1. **Dependências:** rode `ENGINE check`. Para cada item `false`, mostre o comando de instalação
+   do sistema operacional dele (README/manual seção 2) e, se ele autorizar, rode por ele:
+   ffmpeg com libass (obrigatório), faster-whisper (para vídeos com fala). pycapcut só se for
+   usar CapCut (etapa 6).
+2. **Empresa:** nome (vira `[NOMEEMPRESA]` nos exemplos do manual).
+3. **Onde salvar as brands e os vídeos** (`home`). Sugira `~/<Empresa>-Video`. Pode ser uma pasta
    sincronizada (Google Drive, Dropbox, OneDrive, servidor da rede). Explique que vídeos são
    pesados: se a pasta for sincronizada, todo o material bruto sobe junto.
-3. **Backup no Google Drive (padrão do sistema):** rode `ENGINE setup` sem argumentos e mostre
+4. **Backup no Google Drive (padrão do sistema):** rode `ENGINE setup` sem argumentos e mostre
    `drive_encontrado`. Se houver Google Drive para desktop, proponha
    `<Meu Drive>/<Empresa>-Video-backup`. Se não houver, peça que instale o Google Drive para
-   desktop e faça login, ou aceite outra pasta de nuvem (Dropbox/OneDrive) como backup. Só pule
-   o backup se o usuário disser explicitamente que não quer.
-4. **Modelos:** mostre a tabela de Modelos acima e pergunte se quer manter. Mudanças: `ENGINE config model <alias> --agent <agent>`.
-5. Grave: `ENGINE setup --empresa "<Nome>" --home "<pasta>" --backup "<pasta do Drive>"`.
-6. Confirme com `ENGINE check` e mostre o resumo (pasta, backup, modelo).
+   desktop e entre com a conta da empresa, ou aceite outra pasta de nuvem (Dropbox/OneDrive).
+   Só pule o backup se o usuário disser explicitamente que não quer.
+   Grave: `ENGINE setup --empresa "<Nome>" --home "<pasta>" --backup "<pasta do Drive>"`.
+5. **Modelos:** mostre a tabela de Modelos acima e pergunte se quer manter. Mudanças:
+   `ENGINE config model <alias> --agent <agent>`. Confira se a sessão está em Opus (Orquestrador).
+6. **Formas de editar** — pergunte quais a empresa vai usar e configure só essas:
+   - `claude` (local): nada a cadastrar.
+   - `kapwing` / `descript`: precisa de conta no serviço. O usuário roda `/mcp`, escolhe o
+     servidor e clica em **Authenticate** (login no navegador, sem chave de API). Depois liste as
+     ferramentas do servidor para confirmar a conexão.
+   - `capcut`: CapCut para desktop instalado e aberto uma vez + `pip install pycapcut==0.0.4`.
+     Rode `ENGINE capcut <edl> --dry-run` numa EDL de teste só se já houver uma; senão confira
+     que a pasta de rascunhos existe.
+7. **Trilhas sonoras:** Openverse (busca padrão) **não tem cadastro nem chave** — teste com
+   `ENGINE music search "lofi" -n 1`. YouTube Audio Library: só precisa de uma conta Google com
+   acesso ao YouTube Studio, e o download é manual. Músicas próprias: peça a pasta e a licença.
+8. **Resumo final:** `ENGINE check` + `ENGINE config` e mostre uma checklist:
+
+```
+Setup OSLO. Video — <Empresa>
+✅/⚠️ Dependências (ffmpeg+libass, faster-whisper, pycapcut se CapCut)
+✅/⚠️ Pasta das brands: <home>
+✅/⚠️ Backup: <pasta do Drive>
+✅ Modelos: Editor Opus · Revisor Edição Sonnet · Revisor Legenda Haiku · Cortes Sonnet
+✅/⚠️ Formas de editar: claude · kapwing (conectado?) · descript · capcut
+✅ Trilhas: Openverse ok (sem cadastro)
+Pendências: <o que ficou para depois e como resolver>
+```
+
+Próximo passo sugerido: `/oslo-video:nova-brand <nome>`.
 
 **Backup automático:** ao fim de toda entrega (Fluxos A, B, C, D, F) rode
 `ENGINE backup --brand <slug>` e informe `copiados`. O backup só copia o que é novo ou mudou e
