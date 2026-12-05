@@ -34,7 +34,7 @@ de edição, várias brands, cada uma com seu **Código de Edição**, e quatro 
 4. Opcional, backend CapCut: `pip install pycapcut==0.0.4`
 5. No Claude Code:
    ```
-   /plugin marketplace add cfelipemoreira/oslo-video-editor
+   /plugin marketplace add OSLOAISTUDIO/oslo-video-editor
    /plugin install oslo-video@oslo
    ```
 6. Opcional, Kapwing/Descript: `/mcp` → `kapwing` (ou `descript`) → **Authenticate** com a conta da OSLO.

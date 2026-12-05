@@ -2,7 +2,7 @@
 
 Ferramenta proprietária da OSLO. · Versão 1.0 · Dezembro de 2026
 
-Repositório: github.com/cfelipemoreira/oslo-video-editor
+Repositório: github.com/OSLOAISTUDIO/oslo-video-editor
 
 ## 1. Visão geral
 
@@ -266,7 +266,7 @@ A EDL descreve uma peça: vídeo de origem, saída, lente, reenquadramento, list
 1. Instalar o Claude Code.
 2. Instalar ffmpeg com libass (macOS: brew install ffmpeg-full), Python 3.9+ e faster-whisper.
 3. Opcional: pycapcut==0.0.4 para o backend CapCut.
-4. No Claude Code: /plugin marketplace add cfelipemoreira/oslo-video-editor e /plugin install oslo-video@oslo.
+4. No Claude Code: /plugin marketplace add OSLOAISTUDIO/oslo-video-editor e /plugin install oslo-video@oslo.
 5. Opcional: autenticar Kapwing e Descript em /mcp.
 6. Verificar com "checa a instalação do oslo video".
 
