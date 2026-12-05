@@ -1,6 +1,6 @@
 # OSLO. Video — Manual de Uso
 
-Sistema de Edição de Vídeo da OSLO. · Versão 1.0 · Dezembro de 2026
+Sistema de Edição de Vídeo da OSLO. · Versão 1.1 · Dezembro de 2026
 
 Repositório: github.com/OSLOAISTUDIO/oslo-video-editor
 
@@ -8,7 +8,9 @@ Repositório: github.com/OSLOAISTUDIO/oslo-video-editor
 
 O OSLO. Video é um sistema de edição de vídeo que funciona dentro do Claude Code. Você pede em português ("faz um reel desse vídeo para a Aurora") e cinco Agents trabalham em sequência: o **Orquestrador** conduz, o **Editor** monta, o **Revisor da Edição** e o **Revisor de Legenda** conferem, e o **Agent de Cortes** encontra os melhores momentos de vídeos longos.
 
-Toda brand tem um **Código de Edição**: um documento com o estilo, o ritmo, as legendas, as proibições e os aprendizados daquela marca. Nada é editado para uma brand sem Código aprovado.
+Toda brand tem um **Código de Edição**: um documento com o estilo, o ritmo, as legendas, a trilha sonora, as proibições e os aprendizados daquela marca. Nada é editado para uma brand sem Código aprovado.
+
+> Neste manual, **[NOMEEMPRESA]** é o nome da sua empresa e **[BRAND]** é o nome curto de uma brand (por exemplo, clinica-aurora). Troque pelos seus nomes ao copiar os exemplos.
 
 ### 1.1 As duas lentes
 
@@ -39,6 +41,7 @@ As três partem da mesma decisão de edição. Você pode pedir mais de uma ao m
 | faster-whisper | Transcrever a fala | Sim, para vídeos com fala |
 | pycapcut 0.0.4 | Criar projetos no CapCut | Só na forma 2 |
 | Conta Kapwing ou Descript | Editor online | Só na forma 3 |
+| Google Drive para desktop | Backup automático na nuvem | Recomendado (padrão do setup) |
 
 ### 2.2 macOS
 
@@ -84,7 +87,149 @@ Reinicie o Claude Code se ele pedir. O plugin instala os 5 Agents, os comandos e
 
 Escolha **kapwing** e clique em **Authenticate**. O navegador abre: entre com a conta da OSLO e autorize. Repita para **descript** se for usar. Não é preciso chave de API.
 
-### 2.7 Verificar se está tudo certo
+### 2.7 Configurar a empresa (obrigatório na primeira vez)
+
+Depois de instalar, rode:
+
+```
+/oslo-video:setup [NOMEEMPRESA]
+```
+
+O Claude faz quatro perguntas e grava as respostas em um arquivo de configuração do computador (`~/.oslo-video.json`):
+
+1. **Nome da empresa.**
+2. **Onde salvar as brands e os vídeos** (veja a seção 2.8). Sugestão: `~/[NOMEEMPRESA]-Video`.
+3. **Pasta de backup no Google Drive** (seção 2.9). É o padrão do sistema: tudo o que for criado ganha uma cópia na nuvem.
+4. **Modelo do Claude** usado pelos Agents (seção 2.10). Padrão: Opus 5.5, esforço médio.
+
+Se você pedir uma edição antes do setup, o Claude faz essas perguntas primeiro. Para mudar algo depois, rode `/oslo-video:setup` de novo.
+
+### 2.8 Onde salvar as brands e os vídeos
+
+Cada empresa guarda o material onde preferir: no próprio computador, no Google Drive, no Dropbox, no OneDrive ou num servidor da rede. O sistema usa uma única pasta raiz, e tudo fica dentro dela:
+
+```
+[pasta raiz]/brands/[BRAND]/codigo-de-edicao.md
+[pasta raiz]/brands/[BRAND]/assets/
+[pasta raiz]/brands/[BRAND]/projetos/
+```
+
+**Jeito recomendado: pelo setup.** Responda a pergunta 2 do setup com o caminho, ou peça a qualquer momento:
+
+```
+muda a pasta do oslo video para ~/Dropbox/[NOMEEMPRESA]-Video
+```
+
+Isso grava o campo `home` em `~/.oslo-video.json`. Por baixo, o Claude roda:
+
+```
+python3 oslo_video.py setup --home "~/Dropbox/[NOMEEMPRESA]-Video"
+```
+
+**Exemplos de caminho no macOS:**
+
+| Onde salvar | Caminho |
+|---|---|
+| No computador | `~/[NOMEEMPRESA]-Video` |
+| Google Drive | `~/Library/CloudStorage/GoogleDrive-[EMAIL]/Meu Drive/[NOMEEMPRESA]-Video` |
+| Dropbox | `~/Library/CloudStorage/Dropbox/[NOMEEMPRESA]-Video` |
+| OneDrive | `~/Library/CloudStorage/OneDrive-[NOMEEMPRESA]/[NOMEEMPRESA]-Video` |
+| Servidor da rede (NAS) | `/Volumes/[SERVIDOR]/[NOMEEMPRESA]-Video` |
+
+**Exemplos de caminho no Windows:**
+
+| Onde salvar | Caminho |
+|---|---|
+| No computador | `C:\Users\[USUARIO]\[NOMEEMPRESA]-Video` |
+| Google Drive | `G:\Meu Drive\[NOMEEMPRESA]-Video` |
+| Dropbox | `C:\Users\[USUARIO]\Dropbox\[NOMEEMPRESA]-Video` |
+| OneDrive | `C:\Users\[USUARIO]\OneDrive - [NOMEEMPRESA]\[NOMEEMPRESA]-Video` |
+| Servidor da rede (NAS) | `Z:\[NOMEEMPRESA]-Video` (unidade mapeada) |
+
+> Para achar o caminho exato no Mac, arraste a pasta do Finder para o chat do Claude: ele cola o caminho. No Windows, clique na barra de endereço do Explorador e copie.
+
+**Outros jeitos (avançado).** A variável de ambiente `OSLO_VIDEO_HOME` vale mais que o setup. Use quando quiser fixar a pasta por máquina ou por usuário:
+
+- Só no Claude Code: no arquivo `~/.claude/settings.json`, acrescente:
+
+```
+{ "env": { "OSLO_VIDEO_HOME": "/Users/[USUARIO]/Dropbox/[NOMEEMPRESA]-Video" } }
+```
+
+- No Mac ou Linux, para o terminal todo: acrescente ao arquivo `~/.zshrc` (ou `~/.bashrc`) e abra um terminal novo:
+
+```
+export OSLO_VIDEO_HOME="$HOME/Dropbox/[NOMEEMPRESA]-Video"
+```
+
+- No Windows, no PowerShell, e depois reabra o Claude Code:
+
+```
+setx OSLO_VIDEO_HOME "C:\Users\[USUARIO]\Dropbox\[NOMEEMPRESA]-Video"
+```
+
+A ordem de prioridade é: `OSLO_VIDEO_HOME` → pasta do setup → `~/OSLO-Video`. Para conferir qual vale agora, peça "mostra a configuração do oslo video" (campo **home_efetivo**).
+
+**Cuidados com pastas sincronizadas:**
+
+- Vídeo bruto é pesado. Numa pasta sincronizada, todo o material sobe para a nuvem e ocupa a cota do plano.
+- No Google Drive para desktop, deixe a pasta como **disponível off-line** (ou use o modo "Espelhar arquivos"). Arquivos só "na nuvem" deixam a edição lenta.
+- Para a equipe toda usar as mesmas brands, cada pessoa instala o sistema e aponta o setup para a mesma pasta compartilhada. Evite duas pessoas mudando o Código da mesma brand ao mesmo tempo.
+- Para trocar de pasta sem perder nada: copie a pasta antiga inteira para o novo local e só depois mude o setup.
+
+**GitHub.** O GitHub não serve para vídeos (limite de 100 MB por arquivo). Use-o só para versionar os textos: Códigos de Edição, briefings e bibliotecas de trilhas. Crie um repositório privado dentro da pasta raiz com este `.gitignore`:
+
+```
+*.mp4
+*.mov
+*.mp3
+*.wav
+**/projetos/*/input/
+**/projetos/*/out/
+```
+
+Para guardar vídeos no GitHub mesmo assim, use Git LFS (pago acima da cota gratuita). Na prática, prefira Drive ou Dropbox para os vídeos e GitHub para os textos.
+
+### 2.9 Backup no Google Drive
+
+O backup é o padrão do sistema. No setup, o Claude procura o Google Drive para desktop no computador e propõe a pasta `Meu Drive/[NOMEEMPRESA]-Video-backup`.
+
+1. Instale o **Google Drive para desktop** (drive.google.com/download) e entre com a conta da empresa.
+2. Rode `/oslo-video:setup` e confirme a pasta de backup sugerida (ou informe outra).
+3. Pronto: ao fim de cada entrega, o sistema copia para o Drive tudo o que é novo ou mudou naquela brand.
+
+Para fazer o backup completo na hora:
+
+```
+faz o backup do oslo video
+```
+
+O backup nunca apaga nada no Drive, só acrescenta e atualiza. Se o Drive estiver desconectado, o sistema avisa e entrega o trabalho mesmo assim. Sem Google Drive, você pode usar uma pasta do Dropbox ou do OneDrive como backup.
+
+> Se a pasta raiz (seção 2.8) já está no Google Drive, o backup numa segunda pasta do mesmo Drive serve como cópia de segurança contra exclusões acidentais. Para economizar espaço, aponte o backup para outra conta ou outro serviço.
+
+### 2.10 Modelo do Claude
+
+Os Agents (Editor, Revisores e Cortes) usam **Claude Opus 5.5, esforço médio**. É o padrão de fábrica. Para trocar:
+
+```
+/oslo-video:modelo sonnet
+/oslo-video:modelo fable
+/oslo-video:modelo opus
+/oslo-video:modelo opus high
+```
+
+| Modelo | Quando usar |
+|---|---|
+| opus (padrão) | Melhor julgamento de edição e revisão |
+| sonnet | Mais rápido e mais barato, bom para volume de cortes |
+| fable | Claude Fable 5.2, alternativa; compare numa peça-piloto antes de adotar |
+
+O segundo argumento opcional é o esforço: low, medium (padrão) ou high. Sem argumento, `/oslo-video:modelo` mostra o modelo atual.
+
+> O Orquestrador roda na conversa principal, no modelo que estiver selecionado no Claude Code. Para trocar a conversa também, use `/model` (ou o seletor de modelo do app).
+
+### 2.11 Verificar se está tudo certo
 
 Peça ao Claude:
 
@@ -92,22 +237,23 @@ Peça ao Claude:
 checa a instalação do oslo video
 ```
 
-Ele mostra o que está ok e o que falta. Os campos importantes: **libass: true** (legendas), **faster_whisper: true** (transcrição), **pycapcut: true** (só para CapCut), **ok: true** (pronto para a forma 1).
+Ele mostra o que está ok e o que falta. Os campos importantes: **libass: true** (legendas), **faster_whisper: true** (transcrição), **pycapcut: true** (só para CapCut), **setup_feito: true** (empresa e backup configurados), **ok: true** (pronto para a forma 1).
 
-### 2.8 Atualizar e desinstalar
+### 2.12 Atualizar e desinstalar
 
 ```
 /plugin marketplace update oslo
 /plugin uninstall oslo-video@oslo
 ```
 
-Desinstalar não apaga suas brands nem seus projetos.
+Desinstalar não apaga suas brands, seus projetos, o backup nem a configuração.
 
-### 2.9 Configurações opcionais
+### 2.13 Outras configurações
 
 | Variável de ambiente | Padrão | Para quê |
 |---|---|---|
-| OSLO_VIDEO_HOME | ~/OSLO-Video | Onde ficam brands e projetos. Aponte para uma pasta do Drive ou Dropbox para a equipe compartilhar |
+| OSLO_VIDEO_HOME | pasta do setup | Pasta raiz das brands (seção 2.8) |
+| OSLO_VIDEO_CONFIG | ~/.oslo-video.json | Arquivo de configuração da empresa |
 | OSLO_FFMPEG_DIR | detectado | Pasta de um ffmpeg específico |
 | OSLO_CAPCUT_DRAFTS | detectado | Pasta de rascunhos do CapCut, se for diferente do padrão |
 
@@ -121,6 +267,9 @@ Desinstalar não apaga suas brands nem seus projetos.
 | /oslo-video:editar <brand> <reels ou long> <arquivo> [pedido] | Edita um vídeo |
 | /oslo-video:cortes <brand> <arquivo> [quantidade] | Transforma um vídeo longo em cortes |
 | /oslo-video:brands | Lista as brands, a versão e o status de cada Código |
+| /oslo-video:trilhas <brand> [buscar, listar, preferidas] | Busca músicas livres de direitos e monta os grupos de trilhas preferidas |
+| /oslo-video:setup [empresa] | Configura empresa, pasta das brands, backup no Google Drive e modelo |
+| /oslo-video:modelo [opus, sonnet ou fable] [esforço] | Mostra ou troca o modelo dos Agents |
 
 Para escolher a forma de editar, acrescente ao final: `--backend claude`, `--backend capcut`, `--backend kapwing` ou `--backend descript`. Sem isso, vale o backend padrão do Código da brand.
 
@@ -132,6 +281,8 @@ Para escolher a forma de editar, acrescente ao final: `--backend claude`, `--bac
 /oslo-video:editar clinica-aurora long ~/Videos/aula-03.mp4 --backend descript
 /oslo-video:cortes clinica-aurora ~/Videos/podcast-ep12.mp4 6
 /oslo-video:brands
+/oslo-video:trilhas clinica-aurora buscar "lofi"
+/oslo-video:modelo sonnet
 ```
 
 ### 3.3 Pedidos em linguagem natural
@@ -143,6 +294,8 @@ Os comandos são atalhos. Você também pode pedir normalmente:
 - "Gera o projeto desse reel no CapCut."
 - "A Aurora reclamou que as legendas estão grandes demais. Atualiza o Código."
 - "Quais brands a gente tem cadastradas?"
+- "Coloca uma trilha mais animada nesse reel." / "Essa música vira preferida da Aurora."
+- "As referências da Aurora têm muito motion: o que precisamos instalar?"
 
 ## 4. Primeiro passo: cadastrar uma brand
 
@@ -152,20 +305,22 @@ Toda brand nova começa aqui. Leva de 15 a 30 minutos e só é feito uma vez.
 
 - **Briefing:** o que é a brand, para quem fala e o que os vídeos precisam fazer.
 - **Três a dez referências:** vídeos ou perfis que a brand admira, dizendo o que gosta em cada um. Arquivos de vídeo dão a análise mais precisa (o sistema mede o ritmo de cortes).
-- **Identidade:** fontes (arquivos .ttf ou .otf), cores, logo, músicas licenciadas.
+- **Identidade:** fontes (arquivos .ttf ou .otf), cores, logo, músicas que a brand já usa (com a licença).
 - **Glossário:** nomes próprios, marcas e termos técnicos que aparecem nos vídeos, com a grafia certa.
 
 ### 4.2 Como funciona
 
 1. Rode /oslo-video:nova-brand com o nome da brand.
 2. O Orquestrador faz as perguntas do briefing em blocos curtos. Responda como numa conversa.
-3. Envie as referências. Para cada vídeo ele mede ritmo, analisa enquadramento e legendas e estuda o roteiro.
-4. Coloque os assets nas pastas que ele indicar (assets/fonts, assets/musicas, assets/logos).
-5. Ele escreve o **Código de Edição** e mostra um resumo.
-6. Peça os ajustes que quiser. Quando aprovar, o Código vira versão 1.0 e a brand está pronta.
-7. Recomendado: faça uma peça-piloto e comente o resultado. Os comentários viram regras no Código.
+3. Envie as referências. Para cada vídeo ele mede ritmo, analisa enquadramento, legendas, trilha e grafismos (motion, animações) e estuda o roteiro.
+4. Se as referências pedirem algo que o sistema ainda não faz (por exemplo, motion graphics), ele explica e sugere a ferramenta certa (seção 10). Nada é instalado sem o seu sim.
+5. Ele monta o perfil sonoro e os grupos de trilhas preferidas da brand (seção 9).
+6. Coloque os assets nas pastas que ele indicar (assets/fonts, assets/musicas, assets/logos).
+7. Ele escreve o **Código de Edição** e mostra um resumo.
+8. Peça os ajustes que quiser. Quando aprovar, o Código vira versão 1.0 e a brand está pronta.
+9. Recomendado: faça uma peça-piloto e comente o resultado. Os comentários viram regras no Código.
 
-> O Código fica em ~/OSLO-Video/brands/<brand>/codigo-de-edicao.md. Ele pode ser aberto e editado como qualquer documento, mas o caminho mais seguro é pedir a mudança ao Claude, que atualiza a versão e registra o motivo.
+> O Código fica em ~/[NOMEEMPRESA]-Video/brands/[BRAND]/codigo-de-edicao.md. Ele pode ser aberto e editado como qualquer documento, mas o caminho mais seguro é pedir a mudança ao Claude, que atualiza a versão e registra o motivo.
 
 ## 5. Forma 1 — Editar no Claude (local)
 
@@ -183,7 +338,7 @@ O sistema faz tudo e entrega o MP4 pronto. Não precisa de outro programa.
 3. O Editor monta a edição e gera um preview rápido.
 4. O Revisor da Edição confere tudo contra o Código. Se reprovar, o Editor corrige (até duas rodadas).
 5. O Revisor de Legenda confere os textos finais nos frames do vídeo.
-6. O sistema renderiza a versão final e entrega o resumo.
+6. O sistema renderiza a versão final, entrega o resumo (com o crédito da trilha, se houver) e faz o backup no Drive.
 
 ### 5.2 O que você recebe
 
@@ -203,7 +358,7 @@ O sistema faz tudo e entrega o MP4 pronto. Não precisa de outro programa.
 - Reenquadra de 16:9 para 9:16 mirando no rosto, ou usa fundo desfocado.
 - Queima legendas no estilo da brand, com a palavra falada em destaque.
 - Coloca textos na tela (hook, CTA) com caixa de fundo.
-- Põe música em loop e abaixa o volume dela quando alguém fala.
+- Escolhe a trilha do grupo preferido da brand, põe em loop e abaixa o volume dela quando alguém fala.
 
 ### 5.4 Pedir ajustes
 
@@ -310,24 +465,93 @@ Abra o link do projeto e edite normalmente no Kapwing ou no Descript. Se quiser 
 5. Escolha quais seguem: "faz os 4 primeiros" ou "todos com nota 7 ou mais".
 6. Cada corte escolhido é polido, revisado e entregue na forma que você pedir (1, 2 ou 3).
 
-## 9. Feedback e evolução do Código
+## 9. Trilhas sonoras
+
+O sistema coloca trilha nos vídeos e aprende quais músicas cada brand prefere.
+
+### 9.1 De onde vêm as músicas
+
+| Fonte | Como entra | Licença |
+|---|---|---|
+| Biblioteca da brand | Já está em assets/musicas | A que foi registrada ao adicionar |
+| Busca pública (Openverse) | O sistema busca, você ouve e escolhe | CC0 (livre) ou CC BY (livre com crédito) |
+| YouTube Audio Library | Você baixa no YouTube Studio e envia o arquivo | A indicada na própria biblioteca |
+| Músicas da própria brand | Você envia o arquivo | A que a brand tem |
+
+A YouTube Audio Library não tem integração automática: baixe a faixa em YouTube Studio → Biblioteca de áudio e envie ao Claude dizendo a licença que aparece lá. Confira os termos antes de usar a faixa fora do YouTube (Instagram, TikTok).
+
+### 9.2 Buscar e adicionar
+
+```
+/oslo-video:trilhas clinica-aurora buscar "lofi"
+```
+
+O Claude mostra título, artista, duração, licença e um link para ouvir. Diga quais quer ("adiciona a 2 e a 4 no grupo calmas"): ele baixa para assets/musicas e registra a licença e o crédito na biblioteca da brand. Termos curtos em inglês funcionam melhor: lofi, corporate, acoustic, cinematic, upbeat, piano.
+
+### 9.3 Grupos de trilhas preferidas
+
+Cada brand tem grupos de músicas para usar sempre, por exemplo **calmas**, **energia** e **institucional**. O Código define o grupo padrão de cada lente.
+
+```
+/oslo-video:trilhas clinica-aurora preferidas
+```
+
+O Claude conduz a montagem dos grupos a partir do perfil sonoro das referências e grava no Código. Depois:
+
+- Em cada vídeo, o sistema escolhe a trilha dentro do grupo: primeiro as mais aprovadas e, entre elas, a menos usada. Assim o grupo vai alternando.
+- Quando o cliente aprova uma peça, a trilha ganha um ponto. Se reprovar por causa da música, ela sai de uso.
+- Para pedir algo específico: "usa uma do grupo energia nesse" ou "troca a trilha por uma mais calma".
+
+### 9.4 Crédito e direitos
+
+- Músicas **CC BY** exigem crédito. A entrega traz o texto pronto ("Crédito da trilha") para colar na descrição do post ou do vídeo.
+- O sistema não usa música sem licença registrada. Se a licença estiver como "VERIFICAR", ele pergunta antes de entregar.
+
+## 10. Ferramentas extras: motion, animação e IA
+
+Cada brand tem um estilo. Se as referências pedem algo que as formas 1, 2 e 3 não fazem, o sistema avisa e sugere a ferramenta certa.
+
+| A referência tem… | Sugestão do sistema |
+|---|---|
+| Motion graphics, textos e logos animados, gráficos e números animados | HyperFrames ou Remotion (geram animações por código e o sistema encaixa no vídeo) |
+| Vinhetas, capas e cards com o design da brand | Canva (integração oficial) |
+| Cenas ou b-roll gerados por IA | Gerador de vídeo por IA (custo por geração) |
+| Locução ou dublagem | ElevenLabs (integração oficial) |
+| Color grading de cinema, LUTs | DaVinci Resolve |
+| Templates de After Effects | Integração da comunidade (avaliar antes) |
+
+Como funciona:
+
+1. O sistema explica o que a referência pede, por que as formas atuais não entregam, qual ferramenta resolve, quanto custa e o que será instalado.
+2. **Nada é instalado sem o seu sim.** Integrações oficiais têm preferência.
+3. Com o sim, ele instala (ou mostra como você instala e conecta em /mcp) e testa com uma peça curta.
+4. A ferramenta fica registrada no Código da brand (seção 12), e daí em diante os Agents a usam para aquela brand.
+
+Você também pode perguntar: "as referências da Aurora têm muito motion: o que precisamos instalar?"
+
+## 11. Feedback e evolução do Código
 
 - **Ajuste de uma peça:** peça no chat. Vale só para aquela peça.
 - **Ajuste permanente:** diga "isso vale sempre para a brand". O Código sobe de versão (1.0 → 1.1) e registra o aprendizado.
 - **Nova referência:** "a Aurora quer seguir esse estilo agora" + o vídeo. O sistema analisa e propõe as mudanças no Código.
 - **Ver o histórico:** "mostra os aprendizados da Aurora".
 
-## 10. Onde ficam os arquivos
+## 12. Onde ficam os arquivos
 
 | Pasta | Conteúdo |
 |---|---|
-| ~/OSLO-Video/brands/<brand>/codigo-de-edicao.md | Código de Edição |
-| ~/OSLO-Video/brands/<brand>/briefing.md | Briefing |
-| ~/OSLO-Video/brands/<brand>/referencias/ | Referências e análises |
-| ~/OSLO-Video/brands/<brand>/assets/ | Fontes, músicas, logos |
-| ~/OSLO-Video/brands/<brand>/projetos/<data>-<nome>/ | Cada trabalho: input, transcrições, edl, review, out |
+| ~/[NOMEEMPRESA]-Video/brands/[BRAND]/codigo-de-edicao.md | Código de Edição |
+| ~/[NOMEEMPRESA]-Video/brands/[BRAND]/briefing.md | Briefing |
+| ~/[NOMEEMPRESA]-Video/brands/[BRAND]/referencias/ | Referências e análises |
+| ~/[NOMEEMPRESA]-Video/brands/[BRAND]/assets/ | Fontes, músicas, logos |
+| ~/[NOMEEMPRESA]-Video/brands/[BRAND]/assets/musicas/biblioteca.json | Trilhas, licenças, créditos e grupos |
+| ~/[NOMEEMPRESA]-Video/brands/[BRAND]/projetos/[DATA]-[NOME]/ | Cada trabalho: input, transcrições, edl, review, out |
+| Meu Drive/[NOMEEMPRESA]-Video-backup/brands/ | Backup (cópia da pasta brands) |
+| ~/.oslo-video.json | Configuração: empresa, pastas e modelo |
 
-## 11. Motor de edição (uso avançado)
+A pasta ~/[NOMEEMPRESA]-Video é a sugerida; vale a que foi escolhida no setup (seção 2.8).
+
+## 13. Motor de edição (uso avançado)
 
 O motor pode ser usado direto no terminal. O caminho é skills/oslo-video/engine/oslo_video.py dentro do plugin (o comando "checa a instalação do oslo video" mostra o caminho completo).
 
@@ -344,6 +568,15 @@ O motor pode ser usado direto no terminal. O caminho é skills/oslo-video/engine
 | transcribe <vídeo> -o t.json [--lang pt] [--model small] | Transcrição palavra por palavra + .srt |
 | render <edl.json>... [--preview] | Gera o MP4 (forma 1) |
 | capcut <edl.json>... [--name X] [--drafts pasta] [--dry-run] | Gera o projeto no CapCut (forma 2) |
+| setup [--empresa X] [--home pasta] [--backup pasta] [--model M] [--effort E] | Configura a empresa; sem argumentos, mostra e procura o Google Drive |
+| config [model ou effort] [valor] | Mostra a configuração ou troca modelo/esforço |
+| backup [--brand X] | Copia o que é novo para a pasta de backup |
+| music search "<termo>" [--min s] [-n 10] | Busca trilhas CC0/CC BY |
+| music add <brand> <id, URL ou arquivo> [--grupo G] [--license L] | Adiciona trilha à biblioteca da brand |
+| music list <brand> [--grupo G] | Lista trilhas e grupos |
+| music group <brand> <id> <grupo> [--remove] | Põe ou tira uma trilha de um grupo |
+| music pick <brand> [--grupo G] [--min s] | Escolhe a trilha para um vídeo |
+| music approve <brand> <id> [--reject] | Registra aprovação ou reprovação da trilha |
 
 Exemplos:
 
@@ -353,11 +586,13 @@ python3 oslo_video.py scenes referencia.mp4
 python3 oslo_video.py transcribe bruto.mp4 -o transcript.json --lang pt
 python3 oslo_video.py render edl/reel-01.json --preview
 python3 oslo_video.py capcut edl/reel-01.json --name aurora-reel-01
+python3 oslo_video.py music search "lofi" --min 60
+python3 oslo_video.py backup --brand clinica-aurora
 ```
 
 O formato da decisão de edição (EDL) está em skills/oslo-video/reference/edl.md.
 
-## 12. Solução de problemas
+## 14. Solução de problemas
 
 | Problema | Solução |
 |---|---|
@@ -371,13 +606,19 @@ O formato da decisão de edição (EDL) está em skills/oslo-video/reference/edl
 | Vídeo de celular aparece deitado | O sistema corrige a rotação sozinho; se persistir, envie o arquivo original (não um print ou cópia de WhatsApp) |
 | Nome próprio errado na legenda | Peça para incluir no glossário da brand: não se repete |
 | "brand já existe" | Use outro nome ou edite a brand existente |
+| "backup não configurado" | Rode /oslo-video:setup e informe a pasta do Google Drive |
+| Backup não aparece no Drive | Confira se o Google Drive para desktop está aberto e logado |
+| As brands "sumiram" | O sistema está olhando outra pasta: peça "mostra a configuração do oslo video" e confira home_efetivo |
+| Edição lenta numa pasta do Drive | Marque a pasta como disponível off-line |
+| Busca de trilha sem resultado | Use uma ou duas palavras em inglês (lofi, corporate, cinematic) |
 | O Claude diz que o Código não está aprovado | Revise e aprove o Código da brand (seção 4) |
 
-## 13. Dicas para os melhores resultados
+## 15. Dicas para os melhores resultados
 
 - **Grave com áudio limpo:** microfone perto da boca. A transcrição e as legendas dependem disso.
 - **Envie o arquivo original:** sem compressão de WhatsApp ou redes sociais.
 - **Deixe espaço em volta do rosto** se o vídeo for 16:9 e virar Reels: o reenquadramento corta as laterais.
 - **Mantenha o glossário em dia:** nomes de pessoas, produtos e termos técnicos.
 - **Dê feedback concreto:** "o hook demorou" é melhor que "não gostei". Cada feedback vira regra.
+- **Monte os grupos de trilhas cedo:** com 5 a 10 músicas aprovadas por grupo, a trilha deixa de ser uma decisão a cada vídeo.
 - **Comece pela forma 1** para validar o estilo da brand, depois leve para o CapCut ou o Kapwing se a equipe quiser finalizar à mão.

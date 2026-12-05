@@ -40,10 +40,15 @@ de edição, várias brands, cada uma com seu **Código de Edição**, e quatro 
    /plugin install oslo-video@oslo
    ```
 6. Opcional, Kapwing/Descript: `/mcp` → `kapwing` (ou `descript`) → **Authenticate** com a conta da OSLO.
-7. Teste: peça "checa a instalação do oslo video" — o Orquestrador roda `oslo_video.py check`.
+7. **Setup da empresa:** `/oslo-video:setup [NOMEEMPRESA]` — pasta das brands, backup no Google Drive
+   (padrão) e modelo dos Agents. Grava `~/.oslo-video.json`.
+8. Teste: peça "checa a instalação do oslo video" — o Orquestrador roda `oslo_video.py check`.
 
-Onde ficam os dados: `~/OSLO-Video/brands/<brand>/` (mude com `OSLO_VIDEO_HOME`).
-Para compartilhar brands com a equipe, aponte `OSLO_VIDEO_HOME` para uma pasta sincronizada (Drive/Dropbox).
+Onde ficam os dados: `[pasta do setup]/brands/[BRAND]/` (sugestão `~/[NOMEEMPRESA]-Video`). Pode ser
+local, Google Drive, Dropbox, OneDrive ou servidor; `OSLO_VIDEO_HOME` tem prioridade sobre o setup.
+Passo a passo de cada local: seção 2.8 do manual.
+
+**Modelo:** Agents em Claude Opus 5.5, esforço médio. Troque com `/oslo-video:modelo sonnet|fable|opus [esforço]`.
 
 ## Uso
 
@@ -51,6 +56,8 @@ Para compartilhar brands com a equipe, aponte `OSLO_VIDEO_HOME` para uma pasta s
 /oslo-video:nova-brand Clínica Aurora
 /oslo-video:editar clinica-aurora reels ~/Downloads/bruto.mp4 "reel sobre o mito do clareamento"
 /oslo-video:cortes clinica-aurora ~/Downloads/podcast-ep12.mp4 6
+/oslo-video:trilhas clinica-aurora buscar "lofi"
+/oslo-video:modelo sonnet
 /oslo-video:brands
 ```
 
@@ -63,6 +70,9 @@ python3 skills/oslo-video/engine/oslo_video.py check | brands | init-brand <nome
   probe | silences | scenes | contact | frames | transcribe <video>
   render <edl.json>... [--preview]
   capcut <edl.json>... [--name X] [--drafts DIR] [--dry-run]
+  setup [--empresa X] [--home DIR] [--backup DIR] [--model opus|sonnet|fable] [--effort E]
+  config [model|effort <valor>] · backup [--brand X]
+  music search "<termo>" | add <brand> <id|url|arquivo> | list | group | pick | approve
 ```
 
 Formato da EDL: [`skills/oslo-video/reference/edl.md`](skills/oslo-video/reference/edl.md).
@@ -74,5 +84,7 @@ Testes: `cd skills/oslo-video/engine && python3 test_engine.py`.
   pelo autor no CapCut para Windows). Os termos do CapCut restringem automação — uso por decisão da OSLO.
 - **Kapwing/Descript** usam créditos do plano da conta conectada; os nomes das ferramentas vêm do
   servidor MCP de cada um.
+- **Trilhas:** busca automática via Openverse (CC0/CC BY). A YouTube Audio Library não tem API
+  pública: baixe no YouTube Studio e registre com `music add`.
 - Destaque palavra-a-palavra nas legendas e ducking de música: automáticos no backend `claude`;
   nos editores externos, via template/ajuste do próprio editor.

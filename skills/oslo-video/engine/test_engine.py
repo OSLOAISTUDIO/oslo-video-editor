@@ -69,5 +69,40 @@ class CapCutPlanTest(unittest.TestCase):
         self.assertTrue(-1 < p["caption_y"] < 0)
 
 
+class SetupMusicBackupTest(unittest.TestCase):
+    """setup, troca de modelo, biblioteca de trilhas e backup, pela CLI, num HOME e config temporários."""
+
+    def cli(self, *args, ok=True):
+        r = subprocess.run(["python3", str(Path(ov.__file__)), *args], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode == 0, ok, r.stderr)
+        return json.loads(r.stdout) if ok else r
+
+    def test_flow(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self.env = {**os.environ, "OSLO_VIDEO_CONFIG": str(d / "cfg.json"), "OSLO_VIDEO_HOME": str(d / "home")}
+            self.env.pop("OSLO_VIDEO_HOME")  # o HOME tem de vir do setup
+            cfg = self.cli("setup", "--empresa", "ACME", "--home", str(d / "home"), "--backup", str(d / "drive"))
+            self.assertEqual((cfg["model"], cfg["effort"], cfg["model_id"]), ("opus", "medium", "claude-opus-5-5"))
+            self.assertEqual(self.cli("config", "model", "sonnet")["model_id"], "claude-sonnet-5-5")
+            self.cli("config", "model", "gpt", ok=False)
+            self.assertEqual(self.cli("config")["home_efetivo"], str(d / "home"))
+            self.cli("init-brand", "Marca X")
+            for i, f in enumerate((220, 330)):
+                subprocess.run([ov.FFMPEG, "-y", "-v", "error", "-f", "lavfi", "-i", f"sine=f={f}:d=3",
+                                str(d / f"t{i}.mp3")], check=True)
+            a = self.cli("music", "add", "marca-x", str(d / "t0.mp3"), "--grupo", "calmas", "--license", "CC0 1.0")
+            b = self.cli("music", "add", "marca-x", str(d / "t1.mp3"))
+            self.cli("music", "group", "marca-x", b["id"], "calmas")
+            self.cli("music", "approve", "marca-x", a["id"], "--reject")
+            self.assertEqual(self.cli("music", "pick", "marca-x", "--grupo", "calmas")["id"], b["id"])
+            self.assertEqual(self.cli("music", "list", "marca-x")["grupos"], {"calmas": 2})
+            first = self.cli("backup")
+            self.assertGreater(first["copiados"], 3)
+            self.assertTrue((d / "drive" / "brands" / "marca-x" / "codigo-de-edicao.md").exists())
+            self.assertEqual(self.cli("backup")["copiados"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -17,7 +17,19 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE.parent / "templates" / "codigo-de-edicao.md"
-HOME = Path(os.environ.get("OSLO_VIDEO_HOME", Path.home() / "OSLO-Video")).expanduser()
+CONFIG = Path(os.environ.get("OSLO_VIDEO_CONFIG", Path.home() / ".oslo-video.json")).expanduser()
+MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "fable": "claude-fable-5-2",
+          "haiku": "claude-haiku-5-5"}
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+DEFAULT_CONFIG = {"empresa": None, "home": None, "backup": None, "model": "opus", "effort": "medium"}
+
+
+def load_config():
+    return {**DEFAULT_CONFIG, **(json.loads(CONFIG.read_text()) if CONFIG.exists() else {})}
+
+
+# onde ficam as brands: env OSLO_VIDEO_HOME > "home" do ~/.oslo-video.json > ~/OSLO-Video
+HOME = Path(os.environ.get("OSLO_VIDEO_HOME") or load_config()["home"] or Path.home() / "OSLO-Video").expanduser()
 def _ffbin(name):
     """ffmpeg com libass: OSLO_FFMPEG_DIR > ffmpeg-full do Homebrew (o 'ffmpeg' padrão vem sem libass) > PATH."""
     for d in (os.environ.get("OSLO_FFMPEG_DIR"), "/opt/homebrew/opt/ffmpeg-full/bin", "/usr/local/opt/ffmpeg-full/bin"):
@@ -342,6 +354,62 @@ def render(edl_path, preview=False):
     return result
 
 
+# ---------------------------------------------------------------- setup / config / backup
+
+def drive_candidates():
+    """Pastas do Google Drive para desktop encontradas nesta máquina."""
+    h = Path.home()
+    found = [d for d in h.glob("Library/CloudStorage/GoogleDrive-*/*") if d.name in ("Meu Drive", "My Drive")]
+    found += [d for d in (h / "Google Drive", h / "Meu Drive", h / "My Drive") if d.is_dir()]
+    if os.name == "nt":
+        found += [Path(f"{l}:/{n}") for l in "DEFGHIJ" for n in ("Meu Drive", "My Drive") if Path(f"{l}:/{n}").is_dir()]
+    return [str(d) for d in found]
+
+
+def save_config(cfg):
+    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2))
+
+
+def setup(empresa=None, home=None, backup=None, model=None, effort=None):
+    cfg = load_config()
+    for k, v in (("empresa", empresa), ("home", home), ("backup", backup), ("model", model), ("effort", effort)):
+        if v is not None:
+            cfg[k] = str(Path(v).expanduser()) if k in ("home", "backup") and v else v
+    if cfg["model"] not in MODELS:
+        die(f"modelo inválido: {cfg['model']} (use {' | '.join(MODELS)})")
+    if cfg["effort"] not in EFFORTS:
+        die(f"esforço inválido: {cfg['effort']} (use {' | '.join(EFFORTS)})")
+    for k in ("home", "backup"):
+        if cfg[k]:
+            Path(cfg[k]).mkdir(parents=True, exist_ok=True)
+    save_config(cfg)
+    return {**cfg, "config": str(CONFIG), "model_id": MODELS[cfg["model"]], "drive_encontrado": drive_candidates(),
+            "pendente": [k for k in ("empresa", "home", "backup") if not cfg[k]]}
+
+
+def backup(brand=None):
+    """Copia para a pasta de backup (Google Drive) tudo o que é novo ou mudou. Nunca apaga nada no destino."""
+    cfg = load_config()
+    if not cfg["backup"]:
+        die("backup não configurado: rode `oslo_video.py setup --backup <pasta do Google Drive>`")
+    src = HOME / "brands" / brand if brand else HOME / "brands"
+    if not src.exists():
+        die(f"nada para copiar em {src}")
+    dst_root = Path(cfg["backup"]) / "brands" / (brand or "")
+    copied = skipped = 0
+    for f in src.rglob("*"):
+        if not f.is_file() or f.name.startswith("."):
+            continue
+        d = dst_root / f.relative_to(src)
+        if d.exists() and d.stat().st_mtime >= f.stat().st_mtime and d.stat().st_size == f.stat().st_size:
+            skipped += 1
+            continue
+        d.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(f, d)
+        copied += 1
+    return {"de": str(src), "para": str(dst_root), "copiados": copied, "ja_estavam": skipped}
+
+
 # ---------------------------------------------------------------- brands
 
 def slugify(s):
@@ -387,8 +455,14 @@ def check():
     libass = ff and " ass " in subprocess.run([ff, "-hide_banner", "-filters"], capture_output=True,
                                              text=True).stdout
     return {"ffmpeg": ff, "ffprobe": FFPROBE, "libass": bool(libass),
-            "faster_whisper": _has("faster_whisper"), "pycapcut": _has("pycapcut"), "home": str(HOME), "engine": str(Path(__file__).resolve()),
-            "ok": bool(ff and libass)}
+            "faster_whisper": _has("faster_whisper"), "pycapcut": _has("pycapcut"), "home": str(HOME),
+            "engine": str(Path(__file__).resolve()), "config": str(CONFIG) if CONFIG.exists() else None,
+            "setup_feito": CONFIG.exists() and not setup_pending(), "ok": bool(ff and libass)}
+
+
+def setup_pending():
+    cfg = load_config()
+    return [k for k in ("empresa", "backup") if not cfg[k]]
 
 
 def main():
@@ -406,8 +480,35 @@ def main():
     a = sp.add_parser("render"); a.add_argument("edl", nargs="+"); a.add_argument("--preview", action="store_true")
     a = sp.add_parser("capcut", help="EDL -> projeto nativo do CapCut")
     a.add_argument("edl", nargs="+"); a.add_argument("--name"); a.add_argument("--drafts"); a.add_argument("--dry-run", action="store_true")
+    a = sp.add_parser("setup", help="configura empresa, pasta das brands, backup no Google Drive e modelo")
+    a.add_argument("--empresa"); a.add_argument("--home"); a.add_argument("--backup")
+    a.add_argument("--model", choices=list(MODELS)); a.add_argument("--effort", choices=EFFORTS)
+    a = sp.add_parser("config", help="mostra a configuração; `config model sonnet` troca o modelo")
+    a.add_argument("key", nargs="?", choices=["model", "effort"]); a.add_argument("value", nargs="?")
+    a = sp.add_parser("backup", help="copia o que é novo para a pasta de backup"); a.add_argument("--brand")
+    a = sp.add_parser("music", help="trilhas: search | add | list | group | pick | approve")
+    msp = a.add_subparsers(dest="mcmd", required=True)
+    m = msp.add_parser("search"); m.add_argument("query"); m.add_argument("--license", default="cc0,by")
+    m.add_argument("-n", type=int, default=10); m.add_argument("--min", type=float); m.add_argument("--max", type=float)
+    m = msp.add_parser("add"); m.add_argument("brand"); m.add_argument("src", help="id do Openverse, URL ou arquivo local")
+    for o in ("--title", "--artist", "--license", "--fonte", "--link", "--attribution", "--grupo", "--tags"):
+        m.add_argument(o)
+    m = msp.add_parser("list"); m.add_argument("brand"); m.add_argument("--grupo")
+    m = msp.add_parser("group"); m.add_argument("brand"); m.add_argument("id"); m.add_argument("grupo")
+    m.add_argument("--remove", action="store_true")
+    m = msp.add_parser("pick"); m.add_argument("brand"); m.add_argument("--grupo"); m.add_argument("--min", type=float)
+    m = msp.add_parser("approve"); m.add_argument("brand"); m.add_argument("id"); m.add_argument("--reject", action="store_true")
     x = p.parse_args()
     if x.cmd == "check": out(check())
+    elif x.cmd == "setup": out(setup(x.empresa, x.home, x.backup, x.model, x.effort))
+    elif x.cmd == "config":
+        if x.key and not x.value: die("informe o valor, ex.: config model sonnet")
+        out(setup(**{x.key: x.value}) if x.key else {**load_config(), "config": str(CONFIG), "home_efetivo": str(HOME),
+                                                      "model_id": MODELS.get(load_config()["model"])})
+    elif x.cmd == "backup": out(backup(x.brand))
+    elif x.cmd == "music":
+        import musica
+        out(musica.cli(x, HOME))
     elif x.cmd == "brands": out(brands())
     elif x.cmd == "init-brand": out(init_brand(x.name))
     elif x.cmd == "probe": out(probe(x.video))

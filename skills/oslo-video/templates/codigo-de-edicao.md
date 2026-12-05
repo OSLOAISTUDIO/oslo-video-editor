@@ -82,7 +82,7 @@ backend_padrao: claude  # claude | kapwing | capcut | descript (pode combinar: c
 ## 8. Assets
 - Logo: `assets/logos/`
 - Fontes: `assets/fonts/`
-- Músicas licenciadas: `assets/musicas/`
+- Músicas: `assets/musicas/` (biblioteca e grupos na seção 11)
 - LUT / cor:
 
 ## 9. Parâmetros técnicos (lidos pelo Agent Editor para montar a EDL)
@@ -104,6 +104,7 @@ long:
   music_volume: 0.06
 lufs: -14
 fonts_dir: assets/fonts
+trilha: {grupo_reels: null, grupo_long: null, duck: true}  # grupos da seção 11
 ```
 
 ## 10. Aprendizados (changelog)
@@ -112,3 +113,22 @@ fonts_dir: assets/fonts
 | Data | Projeto | Aprendizado | Virou regra em |
 |---|---|---|---|
 | {{DATA}} | — | Código criado | — |
+
+## 11. Trilha sonora
+> Biblioteca da brand: `assets/musicas/biblioteca.json` (gerida com `ENGINE music ...`).
+- **Perfil sonoro (tirado das referências):** gênero, energia, BPM aproximado, com/sem vocal
+- **Grupos de trilhas preferidas:**
+  | Grupo | Quando usar | Lente |
+  |---|---|---|
+  | | | reels / long |
+- **Licenças aceitas:** CC0 · CC BY (com crédito) · YouTube Audio Library · licenciadas pela brand
+- **Onde vai o crédito (CC BY):** descrição do post | tela final
+- **Nunca usar:** música com direitos sem licença, trilha com vocal sob fala, …
+
+## 12. Ferramentas extras
+> O que as referências pedem e os backends atuais (claude, kapwing, capcut, descript) não fazem.
+> Só entra aqui depois de o usuário aprovar a instalação.
+
+| Necessidade | Ferramenta / MCP | Instalada em | Como os Agents usam |
+|---|---|---|---|
+| | | | |

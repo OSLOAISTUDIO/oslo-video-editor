@@ -1,6 +1,6 @@
 # OSLO. Video — Especificação do Sistema de Edição de Vídeo
 
-Ferramenta proprietária da OSLO. · Versão 1.0 · Dezembro de 2026
+Ferramenta proprietária da OSLO. · Versão 1.1 · Dezembro de 2026
 
 Repositório: github.com/OSLOAISTUDIO/oslo-video-editor
 
@@ -51,12 +51,12 @@ No Claude Code, um subagent não pode chamar outro subagent. Por isso o Orquestr
 | .claude-plugin/ | Manifesto do plugin e do marketplace (instalação com um comando) |
 | .mcp.json | Servidores MCP oficiais do Kapwing e do Descript |
 | agents/ | Os quatro Agents especialistas |
-| commands/ | Atalhos: nova-brand, editar, cortes, brands |
+| commands/ | Atalhos: setup, nova-brand, editar, cortes, trilhas, modelo, brands |
 | skills/oslo-video/SKILL.md | Agent Orquestrador e fluxos |
-| skills/oslo-video/engine/ | Engine em Python (ffmpeg, transcrição, CapCut) e testes |
+| skills/oslo-video/engine/ | Engine em Python (ffmpeg, transcrição, CapCut, trilhas, setup e backup) e testes |
 | skills/oslo-video/templates/ | Template do Código de Edição |
 | skills/oslo-video/reference/ | Formato da EDL |
-| docs/ | Esta especificação (MD, DOCX, PDF) |
+| docs/ | Esta especificação (MD, DOCX, PDF) e o manual de uso (PDF) |
 
 ## 3. Os Agents
 
@@ -135,14 +135,14 @@ Os valores acima são o padrão. O Código de Edição de cada brand sobrescreve
 
 ### 5.1 Estrutura de uma brand
 
-Cada brand vive em uma pasta própria (padrão ~/OSLO-Video/brands/<slug>/, configurável por OSLO_VIDEO_HOME, que pode apontar para uma pasta compartilhada da equipe):
+Cada brand vive em uma pasta própria, [pasta raiz]/brands/[BRAND]/. A pasta raiz é escolhida no setup de cada empresa (sugestão: ~/[NOMEEMPRESA]-Video) e pode ser local, Google Drive, Dropbox, OneDrive ou servidor da rede (ver 6.5):
 
 | Item | Conteúdo |
 |---|---|
 | codigo-de-edicao.md | A bíblia da brand (status, versão, regras, parâmetros técnicos, aprendizados) |
 | briefing.md | Respostas do briefing |
 | referencias/ | Links e arquivos de referência, com a análise de cada um |
-| assets/ | Logos, fontes, músicas licenciadas |
+| assets/ | Logos, fontes e músicas (com biblioteca.json: licença, crédito, grupos, aprovações) |
 | projetos/<data>-<nome>/ | Bruto, transcrições, EDLs, revisões e saídas de cada trabalho |
 
 ### 5.2 Onboarding (Fluxo A)
@@ -150,10 +150,11 @@ Cada brand vive em uma pasta própria (padrão ~/OSLO-Video/brands/<slug>/, conf
 O sistema sempre pede briefing e referências antes de editar para uma brand nova:
 
 1. **Briefing:** o que é a brand e para quem fala; objetivo dos vídeos; plataformas e lentes; três adjetivos da edição e o que ela nunca pode parecer; quem aparece e como é gravado; identidade visual (fontes, cores, logo, músicas); glossário; o que é um bom corte e temas proibidos; backend preferido.
-2. **Referências (3 a 10):** para cada vídeo de referência o sistema mede o ritmo (cortes por minuto e duração média de plano), gera uma folha de contato para analisar enquadramento, legenda, cor e textos, e transcreve a fala para entender a estrutura do hook e do roteiro.
-3. **Código de Edição:** o Orquestrador escreve o Código inteiro, incluindo o bloco técnico em YAML coerente com o que foi medido nas referências.
-4. **Aprovação:** o usuário revisa um resumo; o Código só passa a valer com status "aprovado" (versão 1.0).
-5. **Piloto (recomendado):** uma primeira peça com registro de aprendizados.
+2. **Referências (3 a 10):** para cada vídeo de referência o sistema mede o ritmo (cortes por minuto e duração média de plano), gera uma folha de contato para analisar enquadramento, legenda, cor, textos e grafismos (motion, animações), transcreve a fala para entender a estrutura do hook e do roteiro e anota o perfil sonoro.
+3. **Lacunas e trilhas:** o que as referências pedem e os backends não fazem vira sugestão de ferramenta extra (6.7); o perfil sonoro vira grupos de trilhas preferidas (6.6).
+4. **Código de Edição:** o Orquestrador escreve o Código inteiro, incluindo o bloco técnico em YAML coerente com o que foi medido nas referências.
+5. **Aprovação:** o usuário revisa um resumo; o Código só passa a valer com status "aprovado" (versão 1.0).
+6. **Piloto (recomendado):** uma primeira peça com registro de aprendizados.
 
 ### 5.3 Seções do Código de Edição
 
@@ -169,6 +170,8 @@ O sistema sempre pede briefing e referências antes de editar para uma brand nov
 | 8. Assets | Logos, fontes, músicas, LUT |
 | 9. Parâmetros técnicos | Bloco YAML lido pelo Editor para montar a EDL |
 | 10. Aprendizados | Changelog de decisões aprovadas ou reprovadas, que viram regra |
+| 11. Trilha sonora | Perfil sonoro, grupos de trilhas preferidas, licenças aceitas, onde vai o crédito |
+| 12. Ferramentas extras | Ferramentas e MCPs aprovados para a brand e como os Agents os usam |
 
 ### 5.4 Evolução do Código (Fluxo E)
 
@@ -206,7 +209,39 @@ Máximo de duas rodadas de correção por portão; na terceira reprovação o us
 
 ### 6.4 Formato de entrega
 
-Toda entrega informa brand, lente, backend e versão do Código; caminhos dos arquivos (MP4, projeto no CapCut, link do Kapwing ou Descript, .srt); duração, número de cortes e de rodadas de revisão; decisões principais; pendências; aprendizados registrados.
+Toda entrega informa brand, lente, backend e versão do Código; caminhos dos arquivos (MP4, projeto no CapCut, link do Kapwing ou Descript, .srt); duração, número de cortes e de rodadas de revisão; trilha usada, licença e crédito; pasta e resultado do backup; decisões principais; pendências; aprendizados registrados.
+
+### 6.5 Setup, armazenamento e backup (Fluxo 0)
+
+O sistema é entregue a outras empresas. Na primeira execução, o Orquestrador exige o setup e grava ~/.oslo-video.json:
+
+| Campo | Pergunta | Padrão |
+|---|---|---|
+| empresa | Nome da empresa | — |
+| home | Onde salvar brands e vídeos | ~/[NOMEEMPRESA]-Video |
+| backup | Pasta de backup na nuvem | Google Drive para desktop: Meu Drive/[NOMEEMPRESA]-Video-backup |
+| model / effort | Modelo dos Agents | opus / medium |
+
+A pasta raiz segue a prioridade: variável OSLO_VIDEO_HOME, depois o campo home do setup, depois ~/OSLO-Video. O setup detecta o Google Drive para desktop no macOS (~/Library/CloudStorage/GoogleDrive-*) e no Windows (unidade com "Meu Drive"). Ao fim de cada entrega o Orquestrador roda o backup da brand: cópia incremental (só o que é novo ou mudou), sem nunca apagar nada no destino; falha de backup é avisada e não bloqueia a entrega. GitHub é indicado só para versionar textos (Códigos, briefings, bibliotecas), com vídeos no .gitignore.
+
+### 6.6 Trilhas sonoras (Fluxo G)
+
+| Fonte | Integração | Licenças |
+|---|---|---|
+| Biblioteca da brand | assets/musicas/biblioteca.json | Registrada em cada faixa |
+| Openverse (agrega Jamendo, Freesound e outros) | API pública, sem chave | CC0 e CC BY |
+| YouTube Audio Library | Sem API pública: download manual e registro | A indicada na biblioteca |
+| Músicas da brand | Arquivo enviado | A informada |
+
+Cada faixa guarda licença, fonte, link, texto de crédito, tags, grupos, aprovações, reprovações e usos. Grupos de trilhas preferidas (por exemplo calmas, energia, institucional) são definidos por brand, com grupo padrão por lente no YAML do Código. A escolha automática (music pick) filtra pelo grupo, descarta reprovadas, prefere as mais aprovadas e, no empate, a menos usada, para o grupo rotacionar. A aprovação ou reprovação do cliente atualiza a faixa. Faixa sem licença clara bloqueia a entrega; CC BY gera o crédito na entrega.
+
+### 6.7 Ferramentas extras (Fluxo H)
+
+O sistema é customizável por brand. Quando as referências ou o pedido exigem algo que os backends não fazem, o Orquestrador compara com uma tabela de capacidades e sugere a ferramenta: motion graphics e tipografia animada (HyperFrames, Remotion), design de vinhetas e cards (Canva, MCP oficial), b-roll gerado por IA, locução (ElevenLabs, MCP oficial), color grading (DaVinci Resolve), templates de After Effects (MCP comunitário). Regras: explicar o porquê, o custo e o que será instalado; nunca instalar sem um sim explícito; preferir MCP oficial; testar com uma peça curta; registrar na seção 12 do Código, que passa a valer só para aquela brand.
+
+### 6.8 Modelo dos Agents
+
+Os quatro Agents especialistas declaram no frontmatter model: claude-opus-5-5 e effort: medium (Opus 5.5, esforço médio). A empresa troca com /oslo-video:modelo <opus, sonnet ou fable> [esforço], que grava em ~/.oslo-video.json; o Orquestrador lê essa configuração e passa model e effort em cada chamada de Agent, o que tem prioridade sobre o frontmatter. O Orquestrador roda na conversa principal, no modelo da sessão (/model).
 
 ## 7. Backends de execução
 
@@ -256,6 +291,9 @@ Sem API oficial, a integração escreve um projeto nativo na pasta de rascunhos 
 | transcribe | Transcrição com tempo por palavra (faster-whisper) + .srt |
 | render | EDL → MP4 (com --preview para versões rápidas) |
 | capcut | EDL → projeto nativo do CapCut (com --dry-run para ver o plano) |
+| setup / config | Configuração da empresa: pasta raiz, backup, modelo e esforço |
+| backup | Cópia incremental das brands para a pasta de backup |
+| music search / add / list / group / pick / approve | Busca CC0/CC BY, biblioteca da brand, grupos preferidos, escolha e aprovação |
 
 ### 8.2 EDL
 
@@ -268,9 +306,10 @@ A EDL descreve uma peça: vídeo de origem, saída, lente, reenquadramento, list
 3. Opcional: pycapcut==0.0.4 para o backend CapCut.
 4. No Claude Code: /plugin marketplace add OSLOAISTUDIO/oslo-video-editor e /plugin install oslo-video@oslo.
 5. Opcional: autenticar Kapwing e Descript em /mcp.
-6. Verificar com "checa a instalação do oslo video".
+6. Rodar /oslo-video:setup: empresa, pasta raiz, backup no Google Drive, modelo.
+7. Verificar com "checa a instalação do oslo video".
 
-Comandos: /oslo-video:nova-brand, /oslo-video:editar, /oslo-video:cortes, /oslo-video:brands, ou pedidos em linguagem natural.
+Comandos: /oslo-video:setup, /oslo-video:nova-brand, /oslo-video:editar, /oslo-video:cortes, /oslo-video:trilhas, /oslo-video:modelo, /oslo-video:brands, ou pedidos em linguagem natural.
 
 ## 10. Riscos e decisões em aberto
 
@@ -282,9 +321,14 @@ Comandos: /oslo-video:nova-brand, /oslo-video:editar, /oslo-video:cortes, /oslo-
 | Créditos de planos online | Custo variável | Confirmação antes de ações que gastam créditos |
 | Transcrição erra nomes próprios | Legenda errada | Revisor de Legenda com glossário da brand |
 | Gosto subjetivo | Retrabalho | Código de Edição com aprendizados e piloto por brand |
+| Licença de música mal registrada | Remoção do vídeo ou bloqueio de áudio | Licença obrigatória por faixa; VERIFICAR bloqueia a entrega; crédito CC BY na entrega |
+| Termos da YouTube Audio Library fora do YouTube | Uso indevido em outras redes | Usuário confere os termos ao registrar a faixa |
+| Drive desconectado ou sem espaço | Backup incompleto | Backup incremental reexecutável; aviso na entrega |
+| Ferramenta extra de terceiros | Custo, segurança | Instalação só com aprovação; MCP oficial preferido |
 
 ## 11. Roadmap
 
-- v1.1: biblioteca de presets por plataforma (TikTok, Shorts, LinkedIn).
-- v1.2: B-roll automático a partir de banco de imagens da brand.
-- v1.3: relatório de desempenho dos cortes publicados alimentando os critérios do Agent de Cortes.
+- v1.1 (esta versão): setup por empresa, backup no Google Drive, troca de modelo, trilhas sonoras com grupos preferidos, ferramentas extras por brand.
+- v1.2: biblioteca de presets por plataforma (TikTok, Shorts, LinkedIn).
+- v1.3: B-roll automático a partir de banco de imagens da brand.
+- v1.4: relatório de desempenho dos cortes publicados alimentando os critérios do Agent de Cortes.
