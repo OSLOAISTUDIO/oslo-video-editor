@@ -1,0 +1,6 @@
+{
+  "mcpServers": {
+    "kapwing": { "type": "http", "url": "https://www.kapwing.com/mcp" },
+    "descript": { "type": "http", "url": "https://api.descript.com/v2/mcp" }
+  }
+}

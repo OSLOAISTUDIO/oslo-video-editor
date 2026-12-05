@@ -1,0 +1,14 @@
+{
+  "name": "oslo",
+  "description": "Ferramentas proprietárias da OSLO. para Claude Code.",
+  "owner": {
+    "name": "OSLO."
+  },
+  "plugins": [
+    {
+      "name": "oslo-video",
+      "source": "./",
+      "description": "Sistema de Edição de Vídeo da OSLO."
+    }
+  ]
+}

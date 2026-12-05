@@ -1,0 +1,76 @@
+# OSLO. Video — Sistema de Edição de Vídeo
+
+Ferramenta proprietária da OSLO. Um sistema de edição de vídeo que roda dentro do **Claude Code**
+(terminal ou app desktop) a partir de pedidos em linguagem natural, com cinco Agents, duas lentes
+de edição, várias brands, cada uma com seu **Código de Edição**, e quatro formas de executar a edição.
+
+> Spec completa: [`docs/OSLO-Video-Spec.pdf`](docs/OSLO-Video-Spec.pdf) · [`.docx`](docs/OSLO-Video-Spec.docx) · [`.md`](docs/SPEC.md)
+
+## O que tem dentro
+
+| Peça | Onde | Papel |
+|---|---|---|
+| Agent Orquestrador | `skills/oslo-video/SKILL.md` | Conversa com você, cadastra brands, delega e aplica os portões de qualidade |
+| Agent Editor de Vídeo | `agents/oslo-editor-video.md` | Pedido + Código → EDL → render |
+| Agent Revisor da Edição | `agents/oslo-revisor-edicao.md` | Audita o vídeo contra o Código |
+| Agent Revisor de Legenda e Ortografia | `agents/oslo-revisor-legenda.md` | Corrige transcrição e confere legendas |
+| Agent de Cortes | `agents/oslo-cortes.md` | Vídeo longo → melhores momentos para shorts |
+| Engine | `skills/oslo-video/engine/` | Executa: ffmpeg, transcrição, CapCut |
+| Código de Edição (template) | `skills/oslo-video/templates/codigo-de-edicao.md` | A "bíblia" de cada brand |
+| MCP Kapwing + Descript | `.mcp.json` | Editores online com integração oficial |
+
+**Lentes:** `reels` (9:16, short content) e `long` (16:9, YouTube).
+**Backends:** `claude` (MP4 pronto, local) · `kapwing` (editor online, MCP oficial) ·
+`capcut` (projeto nativo no app CapCut) · `descript` (edição por texto, MCP oficial).
+
+## Instalação (qualquer computador)
+
+1. **Claude Code** instalado (`npm i -g @anthropic-ai/claude-code` ou app desktop).
+2. **ffmpeg com libass** (necessário para legendas queimadas):
+   - macOS: `brew install ffmpeg-full` (o `ffmpeg` padrão do Homebrew vem sem libass; o engine acha o `ffmpeg-full` sozinho)
+   - Windows: `winget install Gyan.FFmpeg` (build "full")
+   - Linux: `sudo apt install ffmpeg`
+3. **Python 3.9+** e, para transcrição: `pip install faster-whisper`
+4. Opcional, backend CapCut: `pip install pycapcut==0.0.4`
+5. No Claude Code:
+   ```
+   /plugin marketplace add cfelipemoreira/oslo-video-editor
+   /plugin install oslo-video@oslo
+   ```
+6. Opcional, Kapwing/Descript: `/mcp` → `kapwing` (ou `descript`) → **Authenticate** com a conta da OSLO.
+7. Teste: peça "checa a instalação do oslo video" — o Orquestrador roda `oslo_video.py check`.
+
+Onde ficam os dados: `~/OSLO-Video/brands/<brand>/` (mude com `OSLO_VIDEO_HOME`).
+Para compartilhar brands com a equipe, aponte `OSLO_VIDEO_HOME` para uma pasta sincronizada (Drive/Dropbox).
+
+## Uso
+
+```
+/oslo-video:nova-brand Clínica Aurora
+/oslo-video:editar clinica-aurora reels ~/Downloads/bruto.mp4 "reel sobre o mito do clareamento"
+/oslo-video:cortes clinica-aurora ~/Downloads/podcast-ep12.mp4 6
+/oslo-video:brands
+```
+
+Ou só peça: *"edita esse vídeo pra Aurora no formato reels e manda pro Kapwing"*.
+
+## Engine (CLI)
+
+```
+python3 skills/oslo-video/engine/oslo_video.py check | brands | init-brand <nome>
+  probe | silences | scenes | contact | frames | transcribe <video>
+  render <edl.json>... [--preview]
+  capcut <edl.json>... [--name X] [--drafts DIR] [--dry-run]
+```
+
+Formato da EDL: [`skills/oslo-video/reference/edl.md`](skills/oslo-video/reference/edl.md).
+Testes: `cd skills/oslo-video/engine && python3 test_engine.py`.
+
+## Limites conhecidos
+
+- **CapCut** não tem API pública. O backend escreve rascunhos via `pycapcut` (não oficial; validado
+  pelo autor no CapCut para Windows). Os termos do CapCut restringem automação — uso por decisão da OSLO.
+- **Kapwing/Descript** usam créditos do plano da conta conectada; os nomes das ferramentas vêm do
+  servidor MCP de cada um.
+- Destaque palavra-a-palavra nas legendas e ducking de música: automáticos no backend `claude`;
+  nos editores externos, via template/ajuste do próprio editor.
