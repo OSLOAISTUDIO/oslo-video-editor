@@ -1,12 +1,14 @@
-// Gera a spec em DOCX e PDF a partir de docs/SPEC.md (fonte única).
-// Uso: node docs/build.js   (pacote npm "docx"; PDF via Google Chrome headless)
+// Gera DOCX e PDF a partir de um Markdown de docs/ (fonte única).
+// Uso: node docs/build.js [SPEC.md OSLO-Video-Spec] [--pdf-only]   (pacote npm "docx"; PDF via Chrome headless)
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 const d = require("docx");
 
 const DIR = __dirname;
-const md = fs.readFileSync(path.join(DIR, "SPEC.md"), "utf8").split("\n");
+const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const SRC = args[0] || "SPEC.md", OUT = args[1] || "OSLO-Video-Spec", PDF_ONLY = process.argv.includes("--pdf-only");
+const md = fs.readFileSync(path.join(DIR, SRC), "utf8").split("\n");
 
 // ---------- parse único em blocos
 const first = md.findIndex((l) => l.startsWith("## "));
@@ -15,7 +17,12 @@ const subtitle = md.slice(0, first).filter((l) => l.trim() && !l.startsWith("# "
 const blocks = [];
 for (let i = first; i < md.length; i++) {
   const l = md[i];
-  if (l.startsWith("|")) {
+  if (l.startsWith("```")) {
+    const lines = [];
+    while (++i < md.length && !md[i].startsWith("```")) lines.push(md[i]);
+    blocks.push({ t: "code", lines });
+  } else if (l.startsWith("> ")) blocks.push({ t: "note", s: l.slice(2) });
+  else if (l.startsWith("|")) {
     const rows = [];
     while (i < md.length && md[i].startsWith("|")) rows.push(md[i++]);
     i--;
@@ -23,7 +30,7 @@ for (let i = first; i < md.length; i++) {
   } else if (l.startsWith("### ")) blocks.push({ t: "h2", s: l.slice(4) });
   else if (l.startsWith("## ")) blocks.push({ t: "h1", s: l.slice(3) });
   else if (l.startsWith("- ")) blocks.push({ t: "ul", s: l.slice(2) });
-  else if (/^\d+\. /.test(l)) blocks.push({ t: "ol", s: l.replace(/^\d+\. /, "") });
+  else if (/^\d+\. /.test(l)) blocks.push({ t: "ol", n: parseInt(l), s: l.replace(/^\d+\. /, "") });
   else if (l.trim()) blocks.push({ t: "p", s: l });
 }
 const toc = blocks.filter((b) => b.t === "h1").map((b) => b.s);
@@ -51,9 +58,14 @@ function table(rows) {
 let inst = 0, prev = "";
 const children = [];
 for (const b of blocks) {
-  if (b.t === "ol" && prev !== "ol") inst++; // cada lista numerada recomeça em 1
+  if (b.t === "ol" && prev !== "ol" && b.n === 1) inst++; // lista nova recomeça em 1; "2." após um bloco de código continua a anterior
   prev = b.t;
   if (b.t === "table") children.push(table(b.rows), new d.Paragraph({ text: "" }));
+  else if (b.t === "code") b.lines.forEach((c, k) => children.push(new d.Paragraph({ spacing: { after: k === b.lines.length - 1 ? 160 : 0 },
+    shading: { type: d.ShadingType.CLEAR, color: "auto", fill: "F2F2F2" }, indent: { left: 200 },
+    children: [new d.TextRun({ text: c, font: "Courier New", size: 18 })] })));
+  else if (b.t === "note") children.push(new d.Paragraph({ indent: { left: 200 }, shading: { type: d.ShadingType.CLEAR, color: "auto", fill: "FFF6D6" },
+    border: { left: { style: d.BorderStyle.SINGLE, size: 18, color: "E0B000", space: 6 } }, children: runs(b.s) }));
   else if (b.t === "h1") children.push(new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, children: runs(b.s) }));
   else if (b.t === "h2") children.push(new d.Paragraph({ heading: d.HeadingLevel.HEADING_2, children: runs(b.s) }));
   else if (b.t === "ul") children.push(new d.Paragraph({ numbering: { reference: "bul", level: 0 }, children: runs(b.s) }));
@@ -77,7 +89,7 @@ const doc = new d.Document({
   ] },
   sections: [{
     properties: { page: { margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } }, titlePage: true },
-    headers: { default: new d.Header({ children: [new d.Paragraph({ alignment: d.AlignmentType.RIGHT, children: [new d.TextRun({ text: "OSLO. Video — Especificação", size: 16, color: "888888" })] })] }) },
+    headers: { default: new d.Header({ children: [new d.Paragraph({ alignment: d.AlignmentType.RIGHT, children: [new d.TextRun({ text: title, size: 16, color: "888888" })] })] }) },
     footers: { default: new d.Footer({ children: [new d.Paragraph({ alignment: d.AlignmentType.CENTER, children: [new d.TextRun({ children: [d.PageNumber.CURRENT], size: 16, color: "888888" })] })] }) },
     children: [
       new d.Paragraph({ spacing: { before: 3600 }, children: [new d.TextRun({ text: "OSLO.", bold: true, size: 72 })] }),
@@ -99,11 +111,13 @@ let html = "", open = "";
 for (const b of blocks) {
   const tag = b.t === "ul" || b.t === "ol" ? b.t : "";
   if (open && open !== tag) { html += `</${open}>`; open = ""; }
-  if (tag && !open) { html += `<${tag}>`; open = tag; }
+  if (tag && !open) { html += tag === "ol" ? `<ol start="${b.n}">` : `<${tag}>`; open = tag; }
   if (tag) html += `<li>${inline(b.s)}</li>`;
   else if (b.t === "h1") html += `<h1>${inline(b.s)}</h1>`;
   else if (b.t === "h2") html += `<h2>${inline(b.s)}</h2>`;
   else if (b.t === "p") html += `<p>${inline(b.s)}</p>`;
+  else if (b.t === "code") html += `<pre>${esc(b.lines.join("\n"))}</pre>`;
+  else if (b.t === "note") html += `<div class="note">${inline(b.s)}</div>`;
   else html += `<table><thead><tr>${b.rows[0].map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${b.rows.slice(1).map((r) => `<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 }
 if (open) html += `</${open}>`;
@@ -116,18 +130,20 @@ body{font:10.5pt/1.5 Arial,Helvetica,sans-serif;color:#111}
 h1{font-size:16pt;margin:22px 0 8px;page-break-after:avoid}h2{font-size:12.5pt;color:#333;margin:16px 0 6px;page-break-after:avoid}
 table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:9pt;page-break-inside:auto}
 th{background:#111;color:#fff;text-align:left}th,td{border:1px solid #bfbfbf;padding:4px 6px;vertical-align:top}tr{page-break-inside:avoid}
-code{font-family:Menlo,Consolas,monospace;font-size:8.5pt;background:#f2f2f2;padding:0 3px}li{margin:2px 0}
+pre{font:8.8pt/1.45 Menlo,Consolas,monospace;background:#f2f2f2;border-left:3px solid #111;padding:8px 10px;white-space:pre-wrap;page-break-inside:avoid}
+.note{background:#fff6d6;border-left:4px solid #e0b000;padding:8px 10px;margin:10px 0}
+code{white-space:nowrap;font-family:Menlo,Consolas,monospace;font-size:8.5pt;background:#f2f2f2;padding:0 3px}li{margin:2px 0}
 </style><body><section class="cover"><div class="logo">OSLO.</div><h1>${esc(title)}</h1>${subtitle.map((s) => `<p>${esc(s)}</p>`).join("")}</section>
 <section class="toc"><h1>Sumário</h1><ol style="list-style:none;padding:0">${toc.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></section>${html}</body></html>`;
 
 d.Packer.toBuffer(doc).then((buf) => {
-  const docx = path.join(DIR, "OSLO-Video-Spec.docx");
-  fs.writeFileSync(docx, buf);
-  const tmp = path.join(DIR, "spec.tmp.html");
+  const docx = path.join(DIR, OUT + ".docx");
+  if (!PDF_ONLY) fs.writeFileSync(docx, buf);
+  const tmp = path.join(DIR, OUT + ".tmp.html");
   fs.writeFileSync(tmp, page);
   const chrome = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "google-chrome", "chromium"].find((c) => !c.startsWith("/") || fs.existsSync(c));
-  const pdf = path.join(DIR, "OSLO-Video-Spec.pdf");
+  const pdf = path.join(DIR, OUT + ".pdf");
   execFileSync(chrome, ["--headless", "--disable-gpu", "--no-pdf-header-footer", `--print-to-pdf=${pdf}`, "file://" + tmp], { stdio: "ignore" });
   fs.unlinkSync(tmp);
-  console.log(docx + "\n" + pdf);
+  console.log((PDF_ONLY ? "" : docx + "\n") + pdf);
 });

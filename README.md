@@ -4,6 +4,8 @@ Ferramenta proprietária da OSLO. Um sistema de edição de vídeo que roda dent
 (terminal ou app desktop) a partir de pedidos em linguagem natural, com cinco Agents, duas lentes
 de edição, várias brands, cada uma com seu **Código de Edição**, e quatro formas de executar a edição.
 
+> **Manual de uso:** [`docs/OSLO-Video-Manual.pdf`](docs/OSLO-Video-Manual.pdf) (instalação, comandos e as três formas de editar)
+>
 > Spec completa: [`docs/OSLO-Video-Spec.pdf`](docs/OSLO-Video-Spec.pdf) · [`.docx`](docs/OSLO-Video-Spec.docx) · [`.md`](docs/SPEC.md)
 
 ## O que tem dentro
