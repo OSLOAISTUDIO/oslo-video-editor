@@ -1,6 +1,6 @@
 # OSLO. Video — Manual de Uso
 
-Sistema de Edição de Vídeo da OSLO. · Versão 1.1 · Dezembro de 2026
+Sistema de Edição de Vídeo da OSLO. · Versão 1.2 · Dezembro de 2026
 
 Repositório: github.com/OSLOAISTUDIO/oslo-video-editor
 
@@ -100,7 +100,7 @@ O Claude faz quatro perguntas e grava as respostas em um arquivo de configuraç�
 1. **Nome da empresa.**
 2. **Onde salvar as brands e os vídeos** (veja a seção 2.8). Sugestão: `~/[NOMEEMPRESA]-Video`.
 3. **Pasta de backup no Google Drive** (seção 2.9). É o padrão do sistema: tudo o que for criado ganha uma cópia na nuvem.
-4. **Modelo do Claude** usado pelos Agents (seção 2.10). Padrão: Opus 5.5, esforço médio.
+4. **Modelos do Claude** de cada Agent (seção 2.10). O padrão já vem configurado; responda "manter" se não quiser mudar.
 
 Se você pedir uma edição antes do setup, o Claude faz essas perguntas primeiro. Para mudar algo depois, rode `/oslo-video:setup` de novo.
 
@@ -208,26 +208,43 @@ O backup nunca apaga nada no Drive, só acrescenta e atualiza. Se o Drive estive
 
 > Se a pasta raiz (seção 2.8) já está no Google Drive, o backup numa segunda pasta do mesmo Drive serve como cópia de segurança contra exclusões acidentais. Para economizar espaço, aponte o backup para outra conta ou outro serviço.
 
-### 2.10 Modelo do Claude
+### 2.10 Modelos do Claude
 
-Os Agents (Editor, Revisores e Cortes) usam **Claude Opus 5.5, esforço médio**. É o padrão de fábrica. Para trocar:
+Cada Agent usa o modelo que combina com o trabalho dele. Padrão de fábrica:
+
+| Agent | Nome no comando | Modelo | Esforço |
+|---|---|---|---|
+| Orquestrador | — | Claude Opus 5.5 | o da sessão |
+| Editor de Vídeo | editor | Claude Opus 5.5 | médio |
+| Revisor da Edição | revisor-edicao | Claude Sonnet 5.5 | médio |
+| Revisor de Legenda e Ortografia | revisor-legenda | Claude Haiku 5.5 | padrão do modelo |
+| Cortes | cortes | Claude Sonnet 5.5 | médio |
+
+Para ver os modelos atuais:
 
 ```
-/oslo-video:modelo sonnet
-/oslo-video:modelo fable
-/oslo-video:modelo opus
-/oslo-video:modelo opus high
+/oslo-video:modelo
+```
+
+Para trocar, diga o Agent, o modelo (opus, sonnet, haiku ou fable) e, se quiser, o esforço (low, medium, high ou padrao):
+
+```
+/oslo-video:modelo cortes opus
+/oslo-video:modelo revisor-legenda sonnet
+/oslo-video:modelo editor opus high
+/oslo-video:modelo todos sonnet
 ```
 
 | Modelo | Quando usar |
 |---|---|
-| opus (padrão) | Melhor julgamento de edição e revisão |
-| sonnet | Mais rápido e mais barato, bom para volume de cortes |
+| opus | Melhor julgamento: decisões de edição |
+| sonnet | Rápido e preciso: revisões e cortes em volume |
+| haiku | O mais rápido e barato: tarefas de texto bem definidas, como corrigir legenda |
 | fable | Claude Fable 5.2, alternativa; compare numa peça-piloto antes de adotar |
 
-O segundo argumento opcional é o esforço: low, medium (padrão) ou high. Sem argumento, `/oslo-video:modelo` mostra o modelo atual.
+A troca fica gravada no computador e vale para as próximas edições. `todos` aplica o mesmo modelo aos quatro Agents.
 
-> O Orquestrador roda na conversa principal, no modelo que estiver selecionado no Claude Code. Para trocar a conversa também, use `/model` (ou o seletor de modelo do app).
+> **Orquestrador:** ele conversa com você na janela principal. Os comandos /oslo-video:* e o pedido de edição já rodam em Opus 5.5. Para a conversa inteira ficar em Opus, selecione **Opus** no seletor de modelo do app ou digite `/model opus`. Se a sessão estiver em outro modelo, o Orquestrador avisa uma vez.
 
 ### 2.11 Verificar se está tudo certo
 
@@ -269,7 +286,7 @@ Desinstalar não apaga suas brands, seus projetos, o backup nem a configuração
 | /oslo-video:brands | Lista as brands, a versão e o status de cada Código |
 | /oslo-video:trilhas <brand> [buscar, listar, preferidas] | Busca músicas livres de direitos e monta os grupos de trilhas preferidas |
 | /oslo-video:setup [empresa] | Configura empresa, pasta das brands, backup no Google Drive e modelo |
-| /oslo-video:modelo [opus, sonnet ou fable] [esforço] | Mostra ou troca o modelo dos Agents |
+| /oslo-video:modelo [agent ou todos] [opus, sonnet, haiku ou fable] [esforço] | Mostra ou troca o modelo de cada Agent |
 
 Para escolher a forma de editar, acrescente ao final: `--backend claude`, `--backend capcut`, `--backend kapwing` ou `--backend descript`. Sem isso, vale o backend padrão do Código da brand.
 
@@ -282,7 +299,7 @@ Para escolher a forma de editar, acrescente ao final: `--backend claude`, `--bac
 /oslo-video:cortes clinica-aurora ~/Videos/podcast-ep12.mp4 6
 /oslo-video:brands
 /oslo-video:trilhas clinica-aurora buscar "lofi"
-/oslo-video:modelo sonnet
+/oslo-video:modelo cortes opus
 ```
 
 ### 3.3 Pedidos em linguagem natural
@@ -480,6 +497,8 @@ O sistema coloca trilha nos vídeos e aprende quais músicas cada brand prefere.
 
 A YouTube Audio Library não tem integração automática: baixe a faixa em YouTube Studio → Biblioteca de áudio e envie ao Claude dizendo a licença que aparece lá. Confira os termos antes de usar a faixa fora do YouTube (Instagram, TikTok).
 
+> **Por que o Openverse.** Ele já reúne o acervo Creative Commons do Jamendo, do Freesound e de outras bibliotecas, sem chave e sem contrato. As APIs próprias do Jamendo e do Freesound são gratuitas só para uso não comercial: para usar em vídeos de clientes, é preciso negociar a licença com elas. O Pixabay não tem API de música. Para mais opções, há serviços pagos com API e licença comercial, como geradores de trilha por IA (Mubert, ElevenLabs Music); cada um entra como ferramenta extra (seção 10), com aprovação.
+
 ### 9.2 Buscar e adicionar
 
 ```
@@ -547,7 +566,7 @@ Você também pode perguntar: "as referências da Aurora têm muito motion: o qu
 | ~/[NOMEEMPRESA]-Video/brands/[BRAND]/assets/musicas/biblioteca.json | Trilhas, licenças, créditos e grupos |
 | ~/[NOMEEMPRESA]-Video/brands/[BRAND]/projetos/[DATA]-[NOME]/ | Cada trabalho: input, transcrições, edl, review, out |
 | Meu Drive/[NOMEEMPRESA]-Video-backup/brands/ | Backup (cópia da pasta brands) |
-| ~/.oslo-video.json | Configuração: empresa, pastas e modelo |
+| ~/.oslo-video.json | Configuração: empresa, pastas e modelo de cada Agent |
 
 A pasta ~/[NOMEEMPRESA]-Video é a sugerida; vale a que foi escolhida no setup (seção 2.8).
 
@@ -568,8 +587,8 @@ O motor pode ser usado direto no terminal. O caminho é skills/oslo-video/engine
 | transcribe <vídeo> -o t.json [--lang pt] [--model small] | Transcrição palavra por palavra + .srt |
 | render <edl.json>... [--preview] | Gera o MP4 (forma 1) |
 | capcut <edl.json>... [--name X] [--drafts pasta] [--dry-run] | Gera o projeto no CapCut (forma 2) |
-| setup [--empresa X] [--home pasta] [--backup pasta] [--model M] [--effort E] | Configura a empresa; sem argumentos, mostra e procura o Google Drive |
-| config [model ou effort] [valor] | Mostra a configuração ou troca modelo/esforço |
+| setup [--empresa X] [--home pasta] [--backup pasta] | Configura a empresa; sem argumentos, mostra e procura o Google Drive |
+| config [model ou effort] [valor] [--agent X] | Mostra a configuração ou troca modelo/esforço de um Agent (padrão: todos) |
 | backup [--brand X] | Copia o que é novo para a pasta de backup |
 | music search "<termo>" [--min s] [-n 10] | Busca trilhas CC0/CC BY |
 | music add <brand> <id, URL ou arquivo> [--grupo G] [--license L] | Adiciona trilha à biblioteca da brand |

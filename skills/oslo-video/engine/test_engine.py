@@ -84,9 +84,16 @@ class SetupMusicBackupTest(unittest.TestCase):
             self.env = {**os.environ, "OSLO_VIDEO_CONFIG": str(d / "cfg.json"), "OSLO_VIDEO_HOME": str(d / "home")}
             self.env.pop("OSLO_VIDEO_HOME")  # o HOME tem de vir do setup
             cfg = self.cli("setup", "--empresa", "ACME", "--home", str(d / "home"), "--backup", str(d / "drive"))
-            self.assertEqual((cfg["model"], cfg["effort"], cfg["model_id"]), ("opus", "medium", "claude-opus-5-5"))
-            self.assertEqual(self.cli("config", "model", "sonnet")["model_id"], "claude-sonnet-5-5")
+            ag = cfg["agents"]
+            self.assertEqual((ag["editor"]["model_id"], ag["editor"]["effort"]), ("claude-opus-5-5", "medium"))
+            self.assertEqual((ag["revisor-edicao"]["model"], ag["revisor-legenda"]["model"], ag["cortes"]["model"]),
+                             ("sonnet", "haiku", "sonnet"))
+            self.assertIsNone(ag["revisor-legenda"]["effort"])
+            ag = self.cli("config", "model", "fable", "--agent", "cortes")["agents"]
+            self.assertEqual((ag["cortes"]["model_id"], ag["editor"]["model"]), ("claude-fable-5-2", "opus"))
+            self.assertEqual({v["effort"] for v in self.cli("config", "effort", "high")["agents"].values()}, {"high"})
             self.cli("config", "model", "gpt", ok=False)
+            self.cli("config", "model", "opus", "--agent", "xyz", ok=False)
             self.assertEqual(self.cli("config")["home_efetivo"], str(d / "home"))
             self.cli("init-brand", "Marca X")
             for i, f in enumerate((220, 330)):

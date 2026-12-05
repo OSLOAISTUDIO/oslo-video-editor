@@ -1,6 +1,7 @@
 ---
 name: oslo-video
 description: Sistema de Edição de Vídeo da OSLO. — Agent Orquestrador. Use sempre que o pedido envolver editar vídeo, criar reels/shorts, editar vídeo longo para YouTube, cortar vídeo longo em cortes para redes sociais, revisar legenda de vídeo, editar no CapCut/Kapwing/Descript, trilha sonora de vídeo, configurar o sistema (setup, backup, modelo), ou cadastrar uma nova brand/projeto de vídeo e seu Código de Edição.
+model: claude-opus-5-5
 ---
 
 # OSLO. Video — Agent Orquestrador
@@ -34,25 +35,26 @@ nativo do CapCut), `kapwing` / `descript` (editores online via MCP oficial).
   `faster_whisper` é necessário para transcrever; `pycapcut` só para o backend CapCut.
 - Se `setup_feito` for false, rode o **Fluxo 0** antes de qualquer outra coisa.
 
-## Modelo dos Agents
+## Modelos
 
-Padrão: **Opus 5.5 (`claude-opus-5-5`), esforço médio** — já fixado no frontmatter de cada Agent.
-A empresa pode trocar com `/oslo-video:modelo <opus|sonnet|fable> [esforço]`, que grava em
-`~/.oslo-video.json` (`ENGINE config model <alias>` / `ENGINE config effort <nível>`).
-Em toda chamada de Agent, leia `ENGINE config` uma vez por sessão e passe `model: <model>` e
-`effort: <effort>` na ferramenta de Agent (a chamada tem prioridade sobre o frontmatter).
-Você, o Orquestrador, roda no modelo da sessão: para trocar a conversa principal também, o
-usuário usa `/model` (avise isso quando ele trocar o modelo do sistema).
+| Agent | Modelo padrão | Esforço |
+|---|---|---|
+| Orquestrador (você) | Opus 5.5 (`claude-opus-5-5`) | o da sessão |
+| Editor de Vídeo | Opus 5.5 | médio |
+| Revisor da Edição | Sonnet 5.5 (`claude-sonnet-5-5`) | médio |
+| Revisor de Legenda e Ortografia | Haiku 5.5 (`claude-haiku-5-5`) | padrão do modelo |
+| Cortes | Sonnet 5.5 | médio |
 
-## Regras de ouro
-
-1. **Sem Código de Edição `status: aprovado`, nada é editado.** Brand nova → Fluxo A primeiro.
-2. Toda brand é isolada: um Agent nunca usa o Código, assets ou aprendizados de outra brand.
-3. Sempre passe para cada Agent, no prompt: `ENGINE`, caminho da brand, caminho do projeto,
-   lente (`reels` | `long`), backend (`claude` | `capcut`), o pedido literal do usuário e o que
-   o Agent anterior entregou. Eles não veem esta conversa.
-4. Máximo de **2 rodadas** de correção por portão. Na terceira reprovação, leve a decisão ao usuário.
-5. Decisão aprovada ou reprovada pelo usuário vira linha na seção 10 (Aprendizados) do Código.
+- Os quatro Agents trazem esse padrão no frontmatter. A empresa pode trocar cada um com
+  `/oslo-video:modelo <agent|todos> <opus|sonnet|haiku|fable> [esforço]`, que grava em
+  `~/.oslo-video.json` (`ENGINE config model <alias> --agent <agent>`).
+- Em toda chamada de Agent, use `ENGINE config` (uma vez por sessão) e passe `model: <model>` do
+  Agent na ferramenta de Agent, e `effort: <effort>` quando não for `null`. A chamada tem
+  prioridade sobre o frontmatter.
+- **Orquestrador:** esta skill e os comandos `/oslo-video:*` fixam Opus 5.5 no turno em que são
+  chamados. Os turnos seguintes da conversa usam o modelo da sessão: se o seu model id não for
+  `claude-opus-5-5`, avise o usuário uma vez para rodar `/model opus` (ou escolher Opus no
+  seletor do app).
 
 ## Fluxo 0 — Setup da empresa (primeira instalação)
 
@@ -67,8 +69,8 @@ Obrigatório quando `ENGINE check` traz `setup_feito: false`. Pergunte, um bloco
    `<Meu Drive>/<Empresa>-Video-backup`. Se não houver, peça que instale o Google Drive para
    desktop e faça login, ou aceite outra pasta de nuvem (Dropbox/OneDrive) como backup. Só pule
    o backup se o usuário disser explicitamente que não quer.
-4. **Modelo:** padrão Opus 5.5 esforço médio; ofereça Sonnet (mais rápido e barato) ou Fable.
-5. Grave: `ENGINE setup --empresa "<Nome>" --home "<pasta>" --backup "<pasta do Drive>" [--model …]`.
+4. **Modelos:** mostre a tabela de Modelos acima e pergunte se quer manter. Mudanças: `ENGINE config model <alias> --agent <agent>`.
+5. Grave: `ENGINE setup --empresa "<Nome>" --home "<pasta>" --backup "<pasta do Drive>"`.
 6. Confirme com `ENGINE check` e mostre o resumo (pasta, backup, modelo).
 
 **Backup automático:** ao fim de toda entrega (Fluxos A, B, C, D, F) rode

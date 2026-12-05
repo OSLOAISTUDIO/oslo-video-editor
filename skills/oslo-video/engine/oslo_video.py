@@ -21,11 +21,22 @@ CONFIG = Path(os.environ.get("OSLO_VIDEO_CONFIG", Path.home() / ".oslo-video.jso
 MODELS = {"opus": "claude-opus-5-5", "sonnet": "claude-sonnet-5-5", "fable": "claude-fable-5-2",
           "haiku": "claude-haiku-5-5"}
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-DEFAULT_CONFIG = {"empresa": None, "home": None, "backup": None, "model": "opus", "effort": "medium"}
+# Agent -> (subagent_type, modelo padrão, esforço padrão). None = esforço padrão do modelo.
+AGENTS = {"editor": ("oslo-editor-video", "opus", "medium"),
+          "revisor-edicao": ("oslo-revisor-edicao", "sonnet", "medium"),
+          "revisor-legenda": ("oslo-revisor-legenda", "haiku", None),
+          "cortes": ("oslo-cortes", "sonnet", "medium")}
+DEFAULT_CONFIG = {"empresa": None, "home": None, "backup": None}
 
 
 def load_config():
-    return {**DEFAULT_CONFIG, **(json.loads(CONFIG.read_text()) if CONFIG.exists() else {})}
+    saved = json.loads(CONFIG.read_text()) if CONFIG.exists() else {}
+    agents = {k: {"model": m, "effort": e, **saved.get("agents", {}).get(k, {})} for k, (_, m, e) in AGENTS.items()}
+    return {**DEFAULT_CONFIG, **saved, "agents": agents}
+
+
+def agents_view(cfg):
+    return {k: {"subagent_type": AGENTS[k][0], **v, "model_id": MODELS[v["model"]]} for k, v in cfg["agents"].items()}
 
 
 # onde ficam as brands: env OSLO_VIDEO_HOME > "home" do ~/.oslo-video.json > ~/OSLO-Video
@@ -370,21 +381,35 @@ def save_config(cfg):
     CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2))
 
 
-def setup(empresa=None, home=None, backup=None, model=None, effort=None):
+def setup(empresa=None, home=None, backup=None):
     cfg = load_config()
-    for k, v in (("empresa", empresa), ("home", home), ("backup", backup), ("model", model), ("effort", effort)):
+    for k, v in (("empresa", empresa), ("home", home), ("backup", backup)):
         if v is not None:
             cfg[k] = str(Path(v).expanduser()) if k in ("home", "backup") and v else v
-    if cfg["model"] not in MODELS:
-        die(f"modelo inválido: {cfg['model']} (use {' | '.join(MODELS)})")
-    if cfg["effort"] not in EFFORTS:
-        die(f"esforço inválido: {cfg['effort']} (use {' | '.join(EFFORTS)})")
     for k in ("home", "backup"):
         if cfg[k]:
             Path(cfg[k]).mkdir(parents=True, exist_ok=True)
     save_config(cfg)
-    return {**cfg, "config": str(CONFIG), "model_id": MODELS[cfg["model"]], "drive_encontrado": drive_candidates(),
+    return {**cfg, "agents": agents_view(cfg), "config": str(CONFIG), "drive_encontrado": drive_candidates(),
             "pendente": [k for k in ("empresa", "home", "backup") if not cfg[k]]}
+
+
+def set_agent(key, value, agent="todos"):
+    """config model|effort <valor> [--agent X]; esforço 'padrao' volta ao padrão do modelo."""
+    cfg = load_config()
+    names = list(AGENTS) if agent == "todos" else [agent]
+    if agent != "todos" and agent not in AGENTS:
+        die(f"agent inválido: {agent} (use {' | '.join(AGENTS)} | todos)")
+    if key == "model" and value not in MODELS:
+        die(f"modelo inválido: {value} (use {' | '.join(MODELS)})")
+    if key == "effort":
+        value = None if value == "padrao" else value
+        if value is not None and value not in EFFORTS:
+            die(f"esforço inválido: {value} (use {' | '.join(EFFORTS)} | padrao)")
+    for n in names:
+        cfg["agents"][n][key] = value
+    save_config(cfg)
+    return {"agents": agents_view(cfg)}
 
 
 def backup(brand=None):
@@ -482,9 +507,9 @@ def main():
     a.add_argument("edl", nargs="+"); a.add_argument("--name"); a.add_argument("--drafts"); a.add_argument("--dry-run", action="store_true")
     a = sp.add_parser("setup", help="configura empresa, pasta das brands, backup no Google Drive e modelo")
     a.add_argument("--empresa"); a.add_argument("--home"); a.add_argument("--backup")
-    a.add_argument("--model", choices=list(MODELS)); a.add_argument("--effort", choices=EFFORTS)
-    a = sp.add_parser("config", help="mostra a configuração; `config model sonnet` troca o modelo")
+    a = sp.add_parser("config", help="mostra a configuração; `config model sonnet --agent cortes` troca o modelo")
     a.add_argument("key", nargs="?", choices=["model", "effort"]); a.add_argument("value", nargs="?")
+    a.add_argument("--agent", default="todos", help=f"{' | '.join(AGENTS)} | todos")
     a = sp.add_parser("backup", help="copia o que é novo para a pasta de backup"); a.add_argument("--brand")
     a = sp.add_parser("music", help="trilhas: search | add | list | group | pick | approve")
     msp = a.add_subparsers(dest="mcmd", required=True)
@@ -500,11 +525,12 @@ def main():
     m = msp.add_parser("approve"); m.add_argument("brand"); m.add_argument("id"); m.add_argument("--reject", action="store_true")
     x = p.parse_args()
     if x.cmd == "check": out(check())
-    elif x.cmd == "setup": out(setup(x.empresa, x.home, x.backup, x.model, x.effort))
+    elif x.cmd == "setup": out(setup(x.empresa, x.home, x.backup))
     elif x.cmd == "config":
-        if x.key and not x.value: die("informe o valor, ex.: config model sonnet")
-        out(setup(**{x.key: x.value}) if x.key else {**load_config(), "config": str(CONFIG), "home_efetivo": str(HOME),
-                                                      "model_id": MODELS.get(load_config()["model"])})
+        if x.key and not x.value: die("informe o valor, ex.: config model sonnet --agent cortes")
+        cfg = load_config()
+        out(set_agent(x.key, x.value, x.agent) if x.key else
+            {**cfg, "agents": agents_view(cfg), "config": str(CONFIG), "home_efetivo": str(HOME)})
     elif x.cmd == "backup": out(backup(x.brand))
     elif x.cmd == "music":
         import musica

@@ -1,6 +1,7 @@
 ---
 description: Trilhas sonoras de uma brand — buscar músicas livres de direitos, adicionar, montar grupos de preferidas.
 argument-hint: <brand> [buscar "<termo>" | listar | grupos | preferidas]
+model: claude-opus-5-5
 ---
 Use a skill `oslo-video` e execute o **Fluxo G — Trilhas sonoras** para: $ARGUMENTS
 

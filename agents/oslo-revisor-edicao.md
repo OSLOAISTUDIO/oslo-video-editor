@@ -2,7 +2,7 @@
 name: oslo-revisor-edicao
 description: Agent Revisor da Edição da OSLO. Audita o vídeo renderizado (ou exportado do CapCut) contra o Código de Edição da brand e o pedido, e devolve APROVADO ou REPROVADO com correções acionáveis por campo da EDL. Chamado pelo Orquestrador (skill oslo-video).
 tools: Read, Bash, Glob, Grep
-model: claude-opus-5-5
+model: claude-sonnet-5-5
 effort: medium
 ---
 

@@ -1,6 +1,6 @@
 {
   "name": "oslo-video",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "OSLO. Video — sistema de edição de vídeo multi-brand com Agents (Orquestrador, Editor, Revisor da Edição, Revisor de Legenda, Cortes), lentes Reels e Long, e backends Claude (ffmpeg), CapCut, Kapwing e Descript.",
   "author": { "name": "OSLO." },
   "homepage": "https://github.com/OSLOAISTUDIO/oslo-video-editor",

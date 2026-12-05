@@ -48,7 +48,9 @@ Onde ficam os dados: `[pasta do setup]/brands/[BRAND]/` (sugestão `~/[NOMEEMPRE
 local, Google Drive, Dropbox, OneDrive ou servidor; `OSLO_VIDEO_HOME` tem prioridade sobre o setup.
 Passo a passo de cada local: seção 2.8 do manual.
 
-**Modelo:** Agents em Claude Opus 5.5, esforço médio. Troque com `/oslo-video:modelo sonnet|fable|opus [esforço]`.
+**Modelos:** Orquestrador e Editor em Opus 5.5 (Editor esforço médio) · Revisor da Edição e Cortes em
+Sonnet 5.5 (médio) · Revisor de Legenda em Haiku 5.5. Troque por Agent com
+`/oslo-video:modelo <agent|todos> <opus|sonnet|haiku|fable> [esforço]`.
 
 ## Uso
 
@@ -57,7 +59,7 @@ Passo a passo de cada local: seção 2.8 do manual.
 /oslo-video:editar clinica-aurora reels ~/Downloads/bruto.mp4 "reel sobre o mito do clareamento"
 /oslo-video:cortes clinica-aurora ~/Downloads/podcast-ep12.mp4 6
 /oslo-video:trilhas clinica-aurora buscar "lofi"
-/oslo-video:modelo sonnet
+/oslo-video:modelo cortes opus
 /oslo-video:brands
 ```
 
@@ -70,8 +72,8 @@ python3 skills/oslo-video/engine/oslo_video.py check | brands | init-brand <nome
   probe | silences | scenes | contact | frames | transcribe <video>
   render <edl.json>... [--preview]
   capcut <edl.json>... [--name X] [--drafts DIR] [--dry-run]
-  setup [--empresa X] [--home DIR] [--backup DIR] [--model opus|sonnet|fable] [--effort E]
-  config [model|effort <valor>] · backup [--brand X]
+  setup [--empresa X] [--home DIR] [--backup DIR]
+  config [model|effort <valor> --agent editor|revisor-edicao|revisor-legenda|cortes|todos] · backup [--brand X]
   music search "<termo>" | add <brand> <id|url|arquivo> | list | group | pick | approve
 ```
 

@@ -1,6 +1,6 @@
 # OSLO. Video — Especificação do Sistema de Edição de Vídeo
 
-Ferramenta proprietária da OSLO. · Versão 1.1 · Dezembro de 2026
+Ferramenta proprietária da OSLO. · Versão 1.2 · Dezembro de 2026
 
 Repositório: github.com/OSLOAISTUDIO/oslo-video-editor
 
@@ -220,7 +220,7 @@ O sistema é entregue a outras empresas. Na primeira execução, o Orquestrador 
 | empresa | Nome da empresa | — |
 | home | Onde salvar brands e vídeos | ~/[NOMEEMPRESA]-Video |
 | backup | Pasta de backup na nuvem | Google Drive para desktop: Meu Drive/[NOMEEMPRESA]-Video-backup |
-| model / effort | Modelo dos Agents | opus / medium |
+| agents | Modelo e esforço de cada Agent | ver 6.8 |
 
 A pasta raiz segue a prioridade: variável OSLO_VIDEO_HOME, depois o campo home do setup, depois ~/OSLO-Video. O setup detecta o Google Drive para desktop no macOS (~/Library/CloudStorage/GoogleDrive-*) e no Windows (unidade com "Meu Drive"). Ao fim de cada entrega o Orquestrador roda o backup da brand: cópia incremental (só o que é novo ou mudou), sem nunca apagar nada no destino; falha de backup é avisada e não bloqueia a entrega. GitHub é indicado só para versionar textos (Códigos, briefings, bibliotecas), com vídeos no .gitignore.
 
@@ -230,6 +230,8 @@ A pasta raiz segue a prioridade: variável OSLO_VIDEO_HOME, depois o campo home 
 |---|---|---|
 | Biblioteca da brand | assets/musicas/biblioteca.json | Registrada em cada faixa |
 | Openverse (agrega Jamendo, Freesound e outros) | API pública, sem chave | CC0 e CC BY |
+| Jamendo / Freesound direto | Não implementado: API gratuita só para uso não comercial | Exige contrato comercial |
+| Pixabay | Não implementado: a API não cobre música | — |
 | YouTube Audio Library | Sem API pública: download manual e registro | A indicada na biblioteca |
 | Músicas da brand | Arquivo enviado | A informada |
 
@@ -239,9 +241,17 @@ Cada faixa guarda licença, fonte, link, texto de crédito, tags, grupos, aprova
 
 O sistema é customizável por brand. Quando as referências ou o pedido exigem algo que os backends não fazem, o Orquestrador compara com uma tabela de capacidades e sugere a ferramenta: motion graphics e tipografia animada (HyperFrames, Remotion), design de vinhetas e cards (Canva, MCP oficial), b-roll gerado por IA, locução (ElevenLabs, MCP oficial), color grading (DaVinci Resolve), templates de After Effects (MCP comunitário). Regras: explicar o porquê, o custo e o que será instalado; nunca instalar sem um sim explícito; preferir MCP oficial; testar com uma peça curta; registrar na seção 12 do Código, que passa a valer só para aquela brand.
 
-### 6.8 Modelo dos Agents
+### 6.8 Modelos dos Agents
 
-Os quatro Agents especialistas declaram no frontmatter model: claude-opus-5-5 e effort: medium (Opus 5.5, esforço médio). A empresa troca com /oslo-video:modelo <opus, sonnet ou fable> [esforço], que grava em ~/.oslo-video.json; o Orquestrador lê essa configuração e passa model e effort em cada chamada de Agent, o que tem prioridade sobre o frontmatter. O Orquestrador roda na conversa principal, no modelo da sessão (/model).
+| Agent | Modelo | Esforço | Por quê |
+|---|---|---|---|
+| Orquestrador | Claude Opus 5.5 | o da sessão | Conduz o cliente, decide fluxo e qualidade |
+| Editor de Vídeo | Claude Opus 5.5 | médio | Decisões criativas da edição |
+| Revisor da Edição | Claude Sonnet 5.5 | médio | Auditoria contra checklist do Código |
+| Revisor de Legenda e Ortografia | Claude Haiku 5.5 | padrão do modelo | Correção de texto bem delimitada, volume alto |
+| Cortes | Claude Sonnet 5.5 | médio | Leitura de transcrições longas e ranking |
+
+Os quatro Agents especialistas declaram modelo e esforço no frontmatter. A empresa troca cada um com /oslo-video:modelo <agent ou todos> <opus, sonnet, haiku ou fable> [esforço], que grava o mapa agents em ~/.oslo-video.json; o Orquestrador lê essa configuração e passa model e effort em cada chamada de Agent, o que tem prioridade sobre o frontmatter. O Orquestrador fixa Opus 5.5 no frontmatter da skill e dos comandos (vale no turno em que são chamados); para a conversa inteira, a sessão deve estar em Opus (/model opus), e o Orquestrador avisa quando não está.
 
 ## 7. Backends de execução
 
@@ -291,7 +301,7 @@ Sem API oficial, a integração escreve um projeto nativo na pasta de rascunhos 
 | transcribe | Transcrição com tempo por palavra (faster-whisper) + .srt |
 | render | EDL → MP4 (com --preview para versões rápidas) |
 | capcut | EDL → projeto nativo do CapCut (com --dry-run para ver o plano) |
-| setup / config | Configuração da empresa: pasta raiz, backup, modelo e esforço |
+| setup / config | Configuração da empresa: pasta raiz, backup e modelo/esforço por Agent |
 | backup | Cópia incremental das brands para a pasta de backup |
 | music search / add / list / group / pick / approve | Busca CC0/CC BY, biblioteca da brand, grupos preferidos, escolha e aprovação |
 
@@ -306,7 +316,7 @@ A EDL descreve uma peça: vídeo de origem, saída, lente, reenquadramento, list
 3. Opcional: pycapcut==0.0.4 para o backend CapCut.
 4. No Claude Code: /plugin marketplace add OSLOAISTUDIO/oslo-video-editor e /plugin install oslo-video@oslo.
 5. Opcional: autenticar Kapwing e Descript em /mcp.
-6. Rodar /oslo-video:setup: empresa, pasta raiz, backup no Google Drive, modelo.
+6. Rodar /oslo-video:setup: empresa, pasta raiz, backup no Google Drive, conferência dos modelos.
 7. Verificar com "checa a instalação do oslo video".
 
 Comandos: /oslo-video:setup, /oslo-video:nova-brand, /oslo-video:editar, /oslo-video:cortes, /oslo-video:trilhas, /oslo-video:modelo, /oslo-video:brands, ou pedidos em linguagem natural.
@@ -328,7 +338,8 @@ Comandos: /oslo-video:setup, /oslo-video:nova-brand, /oslo-video:editar, /oslo-v
 
 ## 11. Roadmap
 
-- v1.1 (esta versão): setup por empresa, backup no Google Drive, troca de modelo, trilhas sonoras com grupos preferidos, ferramentas extras por brand.
-- v1.2: biblioteca de presets por plataforma (TikTok, Shorts, LinkedIn).
-- v1.3: B-roll automático a partir de banco de imagens da brand.
-- v1.4: relatório de desempenho dos cortes publicados alimentando os critérios do Agent de Cortes.
+- v1.1: setup por empresa, backup no Google Drive, trilhas sonoras com grupos preferidos, ferramentas extras por brand.
+- v1.2 (esta versão): modelo e esforço por Agent (Opus, Sonnet, Haiku), configurável pela empresa.
+- v1.3: biblioteca de presets por plataforma (TikTok, Shorts, LinkedIn).
+- v1.4: B-roll automático a partir de banco de imagens da brand.
+- v1.5: relatório de desempenho dos cortes publicados alimentando os critérios do Agent de Cortes.
