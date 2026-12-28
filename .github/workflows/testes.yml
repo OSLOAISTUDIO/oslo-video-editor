@@ -9,6 +9,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    # O GitHub às vezes não tem Mac livre; o job "mac" decide se foi isso ou erro de verdade.
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -18,7 +20,7 @@ jobs:
       PYTHONUTF8: 1
       OSLO_EDITOR_SEM_NAVEGADOR: 1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Primeira abertura, em uma máquina sem o uv
         run: |
           if [ "$RUNNER_OS" = Windows ]; then (cmd //c "..\\iniciar.bat" < /dev/null > abertura.log 2>&1 &); else (sh ../iniciar.sh > abertura.log 2>&1 &); fi
@@ -35,5 +37,23 @@ jobs:
   kit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && cd skills/oslo-video/engine && python3 test_engine.py
+  mac:
+    needs: editor
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Erro no Mac ou falta de máquina
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[] | select(.name == "editor (macos-latest)") | if .conclusion == "success" then "passou" elif (.steps | length) == 0 then "sem-maquina" else "falhou" end')
+          echo "Mac: $r"
+          case "$r" in
+            passou) ;;
+            sem-maquina) echo "::warning::O GitHub não tinha Mac livre: o teste do Mac não rodou." ;;
+            *) echo "::error::O teste do Mac falhou."; exit 1 ;;
+          esac
