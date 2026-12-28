@@ -1,93 +1,133 @@
-# OSLO. Video — Sistema de Edição de Vídeo
+# OSLO Video Editor
 
-Ferramenta gratuita da OSLO. Um sistema de edição de vídeo que roda dentro do **Claude Code**
-(terminal ou app desktop) a partir de pedidos em linguagem natural, com cinco Agents, duas lentes
-de edição, várias brands, cada uma com seu **Código de Edição**, e quatro formas de executar a edição.
+Editor de reels gratuito e de código aberto que roda no seu computador. Você envia o vídeo bruto, escreve o que quer e recebe o reel pronto: cortes, zoom, legenda com a palavra falada em destaque e capa, na identidade da sua marca.
 
-> **Manual de uso:** [`docs/OSLO-Video-Manual.pdf`](docs/OSLO-Video-Manual.pdf) (instalação, comandos e as três formas de editar)
->
-> Spec completa: [`docs/OSLO-Video-Spec.pdf`](docs/OSLO-Video-Spec.pdf) · [`.docx`](docs/OSLO-Video-Spec.docx) · [`.md`](docs/SPEC.md)
+- **Um reel:** vídeo de até 5 minutos vira um reel vertical de até 120 segundos.
+- **Vários cortes:** de um vídeo de até 90 minutos (podcast, aula, live) saem de 3 a 10 reels, com a câmera em quem está falando.
+- **Ajuste por texto:** "legenda maior", "comece pela segunda frase", "menos zoom". Cada pedido cria uma versão, e as anteriores continuam guardadas.
+- **Sem conta e sem senha:** o editor abre no navegador e só responde ao seu computador.
 
-## O que tem dentro
+## Antes de instalar
 
-| Peça | Onde | Papel |
-|---|---|---|
-| Agent Orquestrador | `skills/oslo-video/SKILL.md` | Conversa com você, cadastra brands, delega e aplica os portões de qualidade |
-| Agent Editor de Vídeo | `agents/oslo-editor-video.md` | Pedido + Código → EDL → render |
-| Agent Revisor da Edição | `agents/oslo-revisor-edicao.md` | Audita o vídeo contra o Código |
-| Agent Revisor de Legenda e Ortografia | `agents/oslo-revisor-legenda.md` | Corrige transcrição e confere legendas |
-| Agent de Cortes | `agents/oslo-cortes.md` | Vídeo longo → melhores momentos para shorts |
-| Engine | `skills/oslo-video/engine/` | Executa: ffmpeg, transcrição, CapCut |
-| Código de Edição (template) | `skills/oslo-video/templates/codigo-de-edicao.md` | A "bíblia" de cada brand |
-| MCP Kapwing + Descript | `.mcp.json` | Editores online com integração oficial |
+| Você precisa de | Detalhe |
+|---|---|
+| Computador | Windows 10 ou 11, Mac com chip Apple (M1 ou mais novo) e macOS 15 ou mais novo, ou Linux de 64 bits |
+| Memória e disco | 8 GB de memória e 5 GB livres |
+| Chave do DeepSeek | A IA que decide os cortes. A conta é sua, e você paga direto ao DeepSeek pelo que usar |
 
-**Lentes:** `reels` (9:16, short content) e `long` (16:9, YouTube).
-**Backends:** `claude` (MP4 pronto, local) · `kapwing` (editor online, MCP oficial) ·
-`capcut` (projeto nativo no app CapCut) · `descript` (edição por texto, MCP oficial).
+O resto (Python, ffmpeg e bibliotecas) é baixado sozinho na primeira vez.
 
-## Instalação (qualquer computador)
+## Instalação
 
-1. **Claude Code** instalado (`npm i -g @anthropic-ai/claude-code` ou app desktop).
-2. **ffmpeg com libass** (necessário para legendas queimadas):
-   - macOS: `brew install ffmpeg-full` (o `ffmpeg` padrão do Homebrew vem sem libass; o engine acha o `ffmpeg-full` sozinho)
-   - Windows: `winget install Gyan.FFmpeg` (build "full")
-   - Linux: `sudo apt install ffmpeg`
-3. **Python 3.9+** e, para transcrição: `pip install faster-whisper`
-4. Opcional, backend CapCut: `pip install pycapcut==0.0.4`
-5. No Claude Code:
-   ```
-   /plugin marketplace add OSLOAISTUDIO/oslo-video-editor
-   /plugin install oslo-video@oslo
-   ```
-6. Opcional, Kapwing/Descript: `/mcp` → `kapwing` (ou `descript`) → **Authenticate** com a conta da OSLO.
-7. **Setup da empresa:** `/oslo-video:setup [NOMEEMPRESA]` — passo a passo guiado: dependências, pasta
-   das brands, backup no Google Drive (padrão), modelos, login de Kapwing/Descript em `/mcp` e teste
-   das trilhas. Termina com uma checklist de pendências. Nenhuma chave de API: o Openverse é anônimo.
-8. Teste: peça "checa a instalação do oslo video" — o Orquestrador roda `oslo_video.py check`.
+### 1. Baixe o editor
 
-Onde ficam os dados: `[pasta do setup]/brands/[BRAND]/` (sugestão `~/[NOMEEMPRESA]-Video`). Pode ser
-local, Google Drive, Dropbox, OneDrive ou servidor; `OSLO_VIDEO_HOME` tem prioridade sobre o setup.
-Passo a passo de cada local: seção 2.8 do manual.
+[**Baixe o arquivo ZIP**](https://github.com/OSLOAISTUDIO/oslo-video-editor/archive/refs/heads/main.zip) e extraia em uma pasta sua, por exemplo Documentos. Se você usa git:
 
-**Modelos:** Orquestrador e Editor em Opus 5.5 (Editor esforço médio) · Revisor da Edição e Cortes em
-Sonnet 5.5 (médio) · Revisor de Legenda em Haiku 5.5. Troque por Agent com
-`/oslo-video:modelo <agent|todos> <opus|sonnet|haiku|fable> [esforço]`.
-
-## Uso
-
-```
-/oslo-video:nova-brand Clínica Aurora
-/oslo-video:editar clinica-aurora reels ~/Downloads/bruto.mp4 "reel sobre o mito do clareamento"
-/oslo-video:cortes clinica-aurora ~/Downloads/podcast-ep12.mp4 6
-/oslo-video:trilhas clinica-aurora buscar "lofi"
-/oslo-video:modelo cortes opus
-/oslo-video:brands
+```bash
+git clone https://github.com/OSLOAISTUDIO/oslo-video-editor.git
 ```
 
-Ou só peça: *"edita esse vídeo pra Aurora no formato reels e manda pro Kapwing"*.
+### 2. Abra o editor
 
-## Engine (CLI)
+**Windows:** dê dois cliques em `iniciar.bat`. Se aparecer a tela azul do Windows, clique em **Mais informações** e em **Executar assim mesmo**.
 
-```
-python3 skills/oslo-video/engine/oslo_video.py check | brands | init-brand <nome>
-  probe | silences | scenes | contact | frames | transcribe <video>
-  render <edl.json>... [--preview]
-  capcut <edl.json>... [--name X] [--drafts DIR] [--dry-run]
-  setup [--empresa X] [--home DIR] [--backup DIR]
-  config [model|effort <valor> --agent editor|revisor-edicao|revisor-legenda|cortes|todos] · backup [--brand X]
-  music search "<termo>" | add <brand> <id|url|arquivo> | list | group | pick | approve
+**Mac:** abra o app **Terminal**, digite `sh` e um espaço, arraste o arquivo `iniciar.sh` para a janela e aperte Enter.
+
+**Linux:** no terminal, dentro da pasta do editor:
+
+```bash
+sh iniciar.sh
 ```
 
-Formato da EDL: [`skills/oslo-video/reference/edl.md`](skills/oslo-video/reference/edl.md).
-Testes: `cd skills/oslo-video/engine && python3 test_engine.py`.
+Na primeira vez, os downloads levam alguns minutos. Depois o navegador abre em http://127.0.0.1:8765. Deixe a janela do programa aberta enquanto usa o editor.
 
-## Limites conhecidos
+### 3. Conecte a sua chave do DeepSeek
 
-- **CapCut** não tem API pública. O backend escreve rascunhos via `pycapcut` (não oficial; validado
-  pelo autor no CapCut para Windows). Os termos do CapCut restringem automação — uso por decisão da OSLO.
-- **Kapwing/Descript** usam créditos do plano da conta conectada; os nomes das ferramentas vêm do
-  servidor MCP de cada um.
-- **Trilhas:** busca automática via Openverse (CC0/CC BY). A YouTube Audio Library não tem API
-  pública: baixe no YouTube Studio e registre com `music add`.
-- Destaque palavra-a-palavra nas legendas e ducking de música: automáticos no backend `claude`;
-  nos editores externos, via template/ajuste do próprio editor.
+1. Entre em [platform.deepseek.com](https://platform.deepseek.com/api_keys) e crie uma chave em **API keys**.
+2. Coloque crédito em **Top up**.
+3. Cole a chave na primeira tela do editor. Ele confere na hora se ela funciona.
+
+### 4. Cadastre a marca
+
+São três passos: nome e público, visual da legenda (fonte, cores e logo) e ritmo da edição. Dá para mudar tudo depois.
+
+### 5. Crie o primeiro reel
+
+Escolha um vídeo, escreva o que você quer e clique em **Criar reel**. Na primeira edição, o editor baixa o modelo que transcreve a fala (1,5 GB), uma vez só.
+
+Para abrir de novo outro dia, repita o passo 2. Para fechar, feche a janela do programa.
+
+## Use pelo Claude Code
+
+Com o editor aberto, rode uma vez:
+
+```bash
+claude mcp add --transport http --scope user oslo-editor http://127.0.0.1:8765/mcp
+```
+
+Depois é só pedir: "crie um reel com o vídeo que está em Downloads e deixe a legenda amarela".
+
+## Seus dados
+
+| O quê | Para onde vai |
+|---|---|
+| Vídeos, músicas e logo | Ficam no seu computador, na pasta `OSLO-Video-Editor` do seu usuário |
+| Transcrição | É feita no seu computador |
+| Texto da transcrição, dados da marca e seus pedidos | Vão para o DeepSeek, com a sua chave, para a IA decidir a edição |
+| Chave do DeepSeek | Fica no arquivo `chave-deepseek.txt`, na mesma pasta |
+
+A OSLO. não recebe nada disso. A internet também é usada para baixar os programas e o modelo de transcrição.
+
+## Se algo der errado
+
+| O que aparece | O que fazer |
+|---|---|
+| "O DeepSeek recusou a chave" | Crie outra chave e cole em **Chave de IA** |
+| "Sem saldo" | Coloque crédito na sua conta do DeepSeek |
+| "O editor já está aberto, ou outro programa usa a porta 8765" | Abra http://127.0.0.1:8765. Se não for o editor, defina a variável `OSLO_EDITOR_PORTA` com outro número |
+| Windows: "DLL load failed" | Instale o [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) da Microsoft |
+| A edição demora | A transcrição usa o processador. Defina `WHISPER_MODEL=small` antes de abrir: fica mais rápido e erra mais palavras |
+| Outro erro | O motivo aparece na janela do programa. [Abra uma issue](https://github.com/OSLOAISTUDIO/oslo-video-editor/issues) com esse texto, sem a sua chave |
+
+**Atualizar:** baixe o ZIP novo e use no lugar da pasta antiga (ou rode `git pull`). Seus vídeos ficam em outra pasta e continuam lá.
+
+**Desinstalar:** apague a pasta do editor e a pasta `OSLO-Video-Editor`, que guarda os seus vídeos.
+
+## Limites
+
+- A tela é em português, e a transcrição é feita para vídeos falados em português.
+- As edições rodam uma por vez. Um vídeo de 90 minutos pode passar de uma hora só na transcrição.
+- O editor foi feito para uso no próprio computador. Não abra a porta dele para a internet: não há senha.
+
+## Também neste repositório: kit de agentes para o Claude Code
+
+Cinco agentes que editam reels e vídeos horizontais pela conversa, com um Código de Edição para cada marca e saída em MP4, CapCut, Kapwing ou Descript. Funciona separado do editor acima.
+
+```
+/plugin marketplace add OSLOAISTUDIO/oslo-video-editor
+/plugin install oslo-video@oslo
+```
+
+[Instalação e comandos do kit](docs/KIT-CLAUDE-CODE.md) · [Manual em PDF](docs/OSLO-Video-Manual.pdf)
+
+## Para quem programa
+
+O editor é um servidor Python (`editor/`) com SQLite, ffmpeg, [faster-whisper](https://github.com/SYSTRAN/faster-whisper) e detecção de quem fala ([YuNet](https://github.com/opencv/opencv_zoo) e [Light-ASD](https://github.com/Junhua-Liao/Light-ASD)). A página fica em `editor/web` e já vem compilada em `editor/site`.
+
+```bash
+cd editor && uv run --with-requirements server.py --python 3.13 python -m unittest
+```
+
+```bash
+cd editor/web && npm install && npm run build
+```
+
+Contribuições são bem-vindas: abra uma issue contando o problema antes de mandar uma mudança grande.
+
+## Licença
+
+[MIT](LICENSE). Você pode usar, mudar, distribuir e vender, mantendo o aviso de autoria. O nome e o logo da OSLO. são marcas da empresa e ficam fora da licença.
+
+Os componentes de terceiros mantêm as próprias licenças: [modelos](editor/models/LICENSES.md) (MIT), [fontes](editor/fonts/OFL.txt) (SIL OFL) e [bibliotecas da página](editor/web/public/licencas.txt). O ffmpeg e as bibliotecas do Python são baixados na instalação, direto de quem os publica.
+
+Feito pela [OSLO.](https://oslostudio.com.br)

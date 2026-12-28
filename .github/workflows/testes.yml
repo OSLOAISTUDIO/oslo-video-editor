@@ -1,0 +1,39 @@
+name: Testes
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  editor:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: editor
+    env:
+      PYTHONUTF8: 1
+      OSLO_EDITOR_SEM_NAVEGADOR: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Primeira abertura, em uma máquina sem o uv
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then (cmd //c "..\\iniciar.bat" < /dev/null > abertura.log 2>&1 &); else (sh ../iniciar.sh > abertura.log 2>&1 &); fi
+          for i in $(seq 120); do curl -sf http://127.0.0.1:8765/api/state && break; sleep 2; done || true
+          cat abertura.log
+          curl -sf http://127.0.0.1:8765/ | grep -q 'id="root"'
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Testes
+        run: uv run --with-requirements server.py --python 3.13 python -m unittest
+      - name: Transcrição com o modelo de verdade (tiny)
+        run: |
+          uv run --with-requirements server.py --python 3.13 python -c "import test_editor as t; t.video('a.mp4', 5)"
+          WHISPER_MODEL=tiny uv run --with-requirements server.py --python 3.13 python transcribe.py a.mp4 OSLO
+  kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && cd skills/oslo-video/engine && python3 test_engine.py
