@@ -1,6 +1,6 @@
 # OSLO. Video — Especificação do Sistema de Edição de Vídeo
 
-Ferramenta proprietária da OSLO. · Versão 1.2 · Dezembro de 2026
+Ferramenta gratuita da OSLO. · Versão 1.2 · Dezembro de 2026
 
 Repositório: github.com/OSLOAISTUDIO/oslo-video-editor
 

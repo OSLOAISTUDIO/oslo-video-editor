@@ -1,6 +1,6 @@
 # OSLO. Video — Sistema de Edição de Vídeo
 
-Ferramenta proprietária da OSLO. Um sistema de edição de vídeo que roda dentro do **Claude Code**
+Ferramenta gratuita da OSLO. Um sistema de edição de vídeo que roda dentro do **Claude Code**
 (terminal ou app desktop) a partir de pedidos em linguagem natural, com cinco Agents, duas lentes
 de edição, várias brands, cada uma com seu **Código de Edição**, e quatro formas de executar a edição.
 
