@@ -1,5 +1,13 @@
 name: Testes
-on: [push, pull_request]
+run-name: ${{ inputs.origem && format('Mac {0}', inputs.origem) || '' }}
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      origem:
+        description: Execução que pediu o teste do Mac
+        required: true
 permissions:
   contents: read
 jobs:
@@ -7,10 +15,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["macos-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
-    # O GitHub às vezes não tem Mac livre; o job "mac" decide se foi isso ou erro de verdade.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     timeout-minutes: 20
     defaults:
       run:
@@ -35,22 +41,34 @@ jobs:
           uv run --with-requirements server.py --python 3.13 python -c "import test_editor as t; t.video('a.mp4', 5)"
           WHISPER_MODEL=tiny uv run --with-requirements server.py --python 3.13 python transcribe.py a.mp4 OSLO
   kit:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - run: sudo apt-get update -q && sudo apt-get install -yq ffmpeg && cd skills/oslo-video/engine && python3 test_engine.py
+  # O GitHub às vezes não tem Mac livre e avisa por e-mail quem iniciou a execução.
+  # Por isso o Mac roda à parte, iniciado pelo robô, e aqui só um erro de verdade reprova.
   mac:
-    needs: editor
-    if: always()
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
-      actions: read
+      actions: write
     steps:
-      - name: Erro no Mac ou falta de máquina
+      - name: Teste no Mac
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ORIGEM: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[] | select(.name == "editor (macos-latest)") | if .conclusion == "success" then "passou" elif (.steps | length) == 0 then "sem-maquina" else "falhou" end')
+          gh workflow run testes.yml --ref "$GITHUB_REF" -f origem="$ORIGEM"
+          for i in $(seq 160); do
+            sleep 15
+            l=$(gh run list -w testes.yml -e workflow_dispatch -L 50 --json databaseId,displayTitle,status -q ".[] | select(.displayTitle == \"Mac $ORIGEM\") | \"\(.databaseId) \(.status)\"") || continue
+            [ "${l#* }" = completed ] && break
+          done
+          echo "Execução: $l"
+          r=$(gh api "repos/$GH_REPO/actions/runs/${l% *}/jobs" --jq '.jobs[] | select(.name | startswith("editor")) | if .conclusion == "success" then "passou" elif .status == "completed" and (.steps | length) == 0 then "sem-maquina" else "falhou" end')
           echo "Mac: $r"
           case "$r" in
             passou) ;;
