@@ -1,4 +1,4 @@
-"""uv run --with-requirements server.py python -m unittest (na pasta editor). Usa o ffmpeg de verdade; a transcrição e o DeepSeek são simulados."""
+"""uv run --with-requirements server.py python -m unittest (na pasta editor). Usa o ffmpeg de verdade; a transcrição e a IA são simuladas."""
 import json
 import os
 import subprocess
@@ -133,6 +133,77 @@ class EngineTest(unittest.TestCase):
                 self.assertTrue(0 <= a <= w - cw + .01 and 0 <= b <= h - ch + .01)
 
 
+    def test_no_text_ever_covers_the_face(self):
+        info = {"width": 1920, "height": 1080}
+        said = [{"w": w, "s": i, "e": i + .9} for i, w in enumerate("a responsabilidade de quem lidera é grande".split())]
+        for y, h in ((.4, .1), (.45, .5), (.5, .6), (.3, .3), (.7, .15)):
+            for size in (48, 84, 130):
+                cam = [{"s": 0, "e": 9, "x0": .5, "x1": .5, "y": y, "h": h}]
+                p = plan.normalize({"segments": [{"start": 0, "end": 7, "zoom_from": 1, "zoom_to": 1.6}], "caption": {"size": size, "words_per_line": 6},
+                                    "overlays": [{"text": "Um gancho de tamanho normal", "start": 0, "end": 3}]}, BRAND, said, 9)
+                segs, titles, margin, rows = engine.place(info, p["segments"], cam, said, p)
+                v = engine.view(info, segs[0], cam[0])
+                a, z = v["fy"] * engine.H, segs[0]["zoom_to"]
+                chin, brow = a + z * (v["chin"] - a), a + z * (v["brow"] - a)
+                ass = engine.build_ass(said, p["caption"], titles, margin, rows)
+                used = max(line.count("\\N") + 1 for line in ass.split("\n") if ",Caption,,0" in line)
+                self.assertLessEqual(used, 2)
+                top = engine.H - margin - used * min(size, engine.caption_size(said, p["caption"]))
+                self.assertGreaterEqual(top, chin, (y, h, size))
+                self.assertGreater(top, engine.H / 2)  # nunca no meio da tela
+                tall = titles[0]["margin"], engine.H - titles[0]["margin"]
+                self.assertTrue(tall[1] - 72 >= chin or tall[1] <= brow + engine.H * .1, (y, h, size, tall, chin, brow))
+
+
+class AiTest(unittest.TestCase):
+    """Cada formato de IA contra um servidor de verdade: caminho, chave e resposta."""
+
+    def test_providers(self):
+        seen = []
+
+        class Ai(server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                seen.append((self.path, self.headers.get("Authorization"), self.headers.get("x-api-key"), body))
+                text = 'Claro!\n```json\n{"ok": true}\n```'
+                self.answer(402 if body["model"] == "caro" else 200, {"content": [{"type": "thinking", "thinking": "{"}, {"type": "text", "text": text}]} if self.path == "/messages" else
+                            {"choices": [{"message": {"content": "não sei" if body["model"] == "ruim" else text}}]})
+
+            def do_GET(self):
+                self.answer(200, {"data": [{"id": "b"}, {"id": "a"}]})
+
+            def answer(self, status, data):
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps(data).encode())
+
+            def log_message(self, *_):
+                pass
+
+        ai = server.ThreadingHTTPServer(("127.0.0.1", 0), Ai)
+        threading.Thread(target=ai.serve_forever, daemon=True).start()
+        self.addCleanup(ai.shutdown)
+        conf = lambda provider, model="m", key="k": {"provider": provider, "url": f"http://127.0.0.1:{ai.server_port}", "model": model, "key": key}
+        for p in ("deepseek", "openai", "claude"):
+            plan.check(conf(p))
+        plan.check(conf("outra", key=""))
+        self.assertEqual([s[:3] for s in seen], [("/chat/completions", "Bearer k", None), ("/chat/completions", "Bearer k", None), ("/messages", None, "k"), ("/chat/completions", None, None)])
+        self.assertEqual([("temperature" in s[3], "system" in s[3]) for s in seen], [(True, False), (False, False), (False, True), (False, False)])
+        self.assertEqual(plan.models(conf("openai")), ["a", "b"])
+        with self.assertRaisesRegex(plan.AiError, "OpenAI: A sua conta está sem saldo"):
+            plan.check(conf("openai", "caro"))
+        with self.assertRaisesRegex(plan.AiError, "outro modelo"):
+            plan.check(conf("openai", "ruim"))
+        with self.assertRaisesRegex(plan.AiError, "sem resposta"):
+            plan.check({**conf("outra"), "url": "http://127.0.0.1:9"})
+
+    def test_key_never_goes_to_another_address(self):
+        import api
+        with mock.patch("plan.config", return_value={"provider": "outra", "url": "https://a.example/v1", "model": "m", "key": "segredo"}):
+            self.assertEqual(api.ai_config({"provider": "outra", "url": "https://a.example/v1/", "model": "n"})["key"], "segredo")
+            self.assertEqual(api.ai_config({"provider": "outra", "url": "https://b.example/v1", "model": "n"})["key"], "")
+
+
 class CutsTest(unittest.TestCase):
     LINES = [{"s": i * 10, "e": i * 10 + 9, "text": "x."} for i in range(30)]
 
@@ -260,8 +331,37 @@ class ServerTest(unittest.TestCase):
 
     def test_wrong_key_is_not_saved(self):
         with mock.patch("plan.check", side_effect=plan.AiError("recusada")):
-            self.assertEqual(self.call("POST", "/api/key", {"key": "sk-0123456789"}), (400, {"error": "recusada"}))
-        self.assertFalse((db.DATA / "chave-deepseek.txt").exists())
+            self.assertEqual(self.call("POST", "/api/ai", {"provider": "deepseek", "key": "sk-0123456789"}), (400, {"error": "recusada"}))
+        for bad in ({"provider": "x"}, {"provider": "openai", "model": "m"}, {"provider": "openai", "key": "a b", "model": "m"}, {"provider": "openai", "key": "k"},
+                    {"provider": "outra", "url": "http://exemplo.com/v1", "model": "m"}, {"provider": "outra", "url": "file:///etc/hosts", "model": "m"}):
+            self.assertEqual(self.call("POST", "/api/ai", bad)[0], 400, bad)
+        self.assertFalse((db.DATA / "ia.json").exists())
+
+    def test_claude_code_decides_without_any_key(self):
+        tool = lambda name, **a: json.loads(self.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": a}})[1]["result"]["content"][0]["text"])
+        self.addCleanup(lambda: (db.DATA / "ia.json").unlink(missing_ok=True))
+        real = mock.patch("plan.ask", plan.ask_claude_code)
+
+        def pending():
+            for _ in range(300):
+                if t := tool("ver_pendencia")["pendencia"]:
+                    return t
+                time.sleep(.1)
+            self.fail("nenhuma pendência")
+        with real:
+            self.assertEqual(self.call("POST", "/api/ai", {"provider": "claude-code"})[1]["ai"]["provider"], "claude-code")
+            pid = self.call("POST", "/api/projects", {"source_key": self.send(4)})[1]["id"]
+            t = pending()
+            self.assertEqual(self.call("GET", f"/api/projects/{pid}")[1]["versions"][0]["status"], "waiting")
+            self.assertIn("Transcrição", tool("ver_pendencia")["texto"])
+            for bad in ({"pendencia": "velha", "decisao": {"segments": [{}]}}, {"pendencia": t, "decisao": {}}):
+                self.assertTrue(self.call("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "enviar_decisao", "arguments": bad}})[1]["result"]["isError"])
+            self.assertTrue(tool("enviar_decisao", pendencia=t, decisao={"message": "Feito pelo Claude.", "segments": [{"start": 0, "end": 2}]})["recebida"])
+            self.assertEqual(self.wait(pid)["versions"][0]["message"], "Feito pelo Claude.")
+            pid = self.call("POST", "/api/projects", {"source_key": self.send(4)})[1]["id"]  # quem desiste pode excluir, e a fila segue
+            pending()
+            self.assertEqual(self.call("DELETE", f"/api/projects/{pid}")[0], 200)
+        self.wait(self.call("POST", "/api/projects", {"source_key": self.send(4)})[1]["id"])
 
     def test_reel_from_upload_to_adjust_and_delete(self):
         self.assertEqual(self.call("PUT", "/api/brand", {"name": " Marca "})[1]["name"], "Marca")

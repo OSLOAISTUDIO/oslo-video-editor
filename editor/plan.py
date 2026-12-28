@@ -1,17 +1,18 @@
-"""O DeepSeek decide a edição (JSON); aqui o pedido é montado e a resposta é validada antes de virar vídeo."""
+"""A IA escolhida pela pessoa decide a edição (JSON); aqui o pedido é montado e a resposta é validada antes de virar vídeo."""
 import json
 import math
 import os
 import re
+import threading
 import urllib.error
 import urllib.request
+import uuid
 from textwrap import shorten
 
 import db
 from engine import END
 
 MODEL = "deepseek-v4-pro"
-URL = os.environ.get("DEEPSEEK_URL", "https://api.deepseek.com/chat/completions")
 MAX_OUT = 120.0
 FPS = 30
 MARGIN = 10  # segundos em volta do corte que um ajuste pode usar
@@ -41,8 +42,8 @@ Regras:
 - cover é o texto da capa: até 6 palavras, com a mais forte entre *asteriscos*. Tem de ser fiel à fala.
 - ending: true termina em fade e numa tela com o logo da marca.
 - word_fixes corrige a grafia de palavras transcritas errado. A chave é o índice da palavra. Use o vocabulário da marca. Nunca troque o que foi dito, a menos que a pessoa peça.
-- overlays são textos curtos acima da legenda (até 60 caracteres), com tempos do vídeo EDITADO. Use no máximo 3: gancho no início e, se a marca tiver, a chamada final. Sem emoji. Não invente dados nem promessas que não estão na fala.
-- A legenda fica sempre na parte de baixo.
+- overlays são textos curtos na tela (até 60 caracteres), com tempos do vídeo EDITADO. Use no máximo 3: gancho no início e, se a marca tiver, a chamada final. Sem emoji. Não invente dados nem promessas que não estão na fala.
+- A legenda fica sempre na parte de baixo, em até 2 linhas, e o editor a coloca abaixo do queixo de quem fala. Ele também contém o zoom e escolhe a altura dos títulos para nenhum texto cobrir o rosto.
 - Em um ajuste, parta do plano atual, mude só o que foi pedido e devolva o plano completo. Se o pedido não for possível com estes campos, diga isso em message e mantenha o plano."""
 
 
@@ -51,34 +52,113 @@ class PlanError(Exception):
 
 
 class AiError(Exception):
-    """Problema com a conta do DeepSeek ou com a internet: a mensagem é mostrada para a pessoa."""
+    """Problema com a conta da IA ou com a internet: a mensagem é mostrada para a pessoa."""
 
 
-def key():
-    f = db.DATA / "chave-deepseek.txt"
-    return os.environ.get("DEEPSEEK_API_KEY") or (f.read_text().strip() if f.exists() else "")
+# Quase todas falam o mesmo formato (chat/completions). "outra" é qualquer serviço compatível, inclusive neste computador.
+# "claude-code" não usa chave: quem decide é o Claude Code da pessoa, pelas ferramentas de mcp.py.
+PROVIDERS = {"deepseek": ("DeepSeek", "https://api.deepseek.com"), "claude-code": ("Claude Code", ""), "openai": ("OpenAI", "https://api.openai.com/v1"),
+             "gemini": ("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"), "claude": ("Claude", "https://api.anthropic.com/v1"),
+             "openrouter": ("OpenRouter", "https://openrouter.ai/api/v1"), "outra": ("Serviço de IA", "")}
 
 
-def _call(url, token, body=None):
-    req = urllib.request.Request(url, body and json.dumps(body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+def config():
+    """A IA escolhida: {provider, url, model, key}; None enquanto a pessoa não escolheu."""
+    f, old = db.DATA / "ia.json", db.DATA / "chave-deepseek.txt"  # o segundo é da primeira versão, que só usava o DeepSeek
+    if f.exists():
+        return json.loads(f.read_text(encoding="utf-8"))
+    key = os.environ.get("DEEPSEEK_API_KEY") or (old.read_text().strip() if old.exists() else "")
+    return {"provider": "deepseek", "url": PROVIDERS["deepseek"][1], "model": MODEL, "key": key} if key else None
+
+
+def _call(conf, path, body=None):
+    name, key = PROVIDERS[conf["provider"]][0], conf["key"]
+    auth = {"x-api-key": key, "anthropic-version": "2023-06-01"} if conf["provider"] == "claude" else {"Authorization": f"Bearer {key}"} if key else {}
+    req = urllib.request.Request(conf["url"] + path, body and json.dumps(body).encode(), {"Content-Type": "application/json", "User-Agent": "oslo-video-editor", **auth})
     try:
-        with urllib.request.urlopen(req, timeout=180) as r:
+        with urllib.request.urlopen(req, timeout=600 if body else 30) as r:  # um modelo no próprio computador pode levar minutos
             return json.load(r)
     except urllib.error.HTTPError as e:
-        raise AiError({401: "O DeepSeek recusou a chave. Confira em Chave de IA se ela foi colada inteira.", 402: "A sua conta do DeepSeek está sem saldo. Coloque crédito e envie o pedido de novo.",
-                       429: "O DeepSeek está limitando os seus pedidos. Espere um minuto e tente de novo."}.get(e.code, f"O DeepSeek não respondeu agora (erro {e.code}). Tente de novo em alguns minutos.")) from e
+        known = {401: "A chave foi recusada. Confira em IA se ela foi colada inteira.", 402: "A sua conta está sem saldo. Coloque crédito e envie o pedido de novo.",
+                 429: "Limite de uso atingido. Confira o saldo da conta ou espere um minuto e tente de novo."}
+        try:
+            why = json.loads(e.read())["error"]
+            why = shorten(str(why["message"] if isinstance(why, dict) else why), 200, placeholder="…")
+        except (ValueError, KeyError, TypeError, OSError):
+            why = ""
+        raise AiError(f"{name}: " + known.get(e.code, f"o pedido não foi aceito (erro {e.code}). {why}".strip())) from e
+    except ValueError as e:
+        raise AiError(f"{name}: a resposta não veio no formato esperado. Confira o endereço.") from e
     except OSError as e:
-        raise AiError("Não foi possível falar com o DeepSeek. Confira a internet e tente de novo.") from e
+        raise AiError(f"{name}: sem resposta. Confira a internet" + (" e se o serviço está aberto no endereço informado." if conf["provider"] == "outra" else " e tente de novo.")) from e
 
 
-def check(token):
-    _call(URL.replace("/chat/completions", "/models"), token)
+def models(conf):
+    try:
+        return sorted(str(m["id"]) for m in _call(conf, "/models?limit=1000" if conf["provider"] == "claude" else "/models")["data"])
+    except (KeyError, TypeError) as e:
+        raise AiError("Este serviço não informa a lista de modelos. Escreva o nome do modelo.") from e
 
 
-def ask(messages):
-    body = {"model": MODEL, "messages": messages, "response_format": {"type": "json_object"}, "max_tokens": 16000,
-            "thinking": {"type": "disabled"}, "temperature": 0.4}
-    return _call(URL, key(), body)["choices"][0]["message"]["content"]
+def check(conf):
+    """Um pedido mínimo de verdade: confere chave, saldo e modelo de uma vez."""
+    try:
+        parse(ask([{"role": "system", "content": "Responda só com um objeto json."}, {"role": "user", "content": 'Responda exatamente: {"ok": true}'}], conf))
+    except (ValueError, TypeError, AttributeError) as e:
+        raise AiError("Este modelo respondeu fora do formato que o editor precisa. Escolha outro modelo.") from e
+
+
+def ask(messages, conf=None):
+    conf = conf or config()
+    if not conf:
+        raise AiError("Escolha a IA que decide a edição, em IA, na página do editor.")
+    if conf["provider"] == "claude-code":
+        return ask_claude_code(messages)
+    body = {"model": conf["model"], "messages": messages}
+    try:
+        if conf["provider"] == "claude":
+            r = _call(conf, "/messages", {**body, "max_tokens": 16000, "system": messages[0]["content"], "messages": messages[1:]})
+            return "".join(b["text"] for b in r["content"] if b["type"] == "text")
+        if conf["provider"] == "deepseek":
+            body |= {"response_format": {"type": "json_object"}, "max_tokens": 16000, "thinking": {"type": "disabled"}, "temperature": 0.4}
+        return _call(conf, "/chat/completions", body)["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise AiError("A IA respondeu em um formato que o editor não conhece. Confira o endereço e o modelo.") from e
+
+
+def parse(answer):
+    """Nem toda IA devolve só o json: algumas põem texto ou crases em volta."""
+    return json.loads(answer[answer.find("{"):answer.rfind("}") + 1])
+
+
+# ---------------------------------------------------------------- decisão pelo Claude Code: a edição espera aqui até ele responder
+
+_desk, _task = threading.Condition(), None
+
+
+def ask_claude_code(messages):
+    global _task
+    with _desk:
+        task = _task = {"id": uuid.uuid4().hex[:8], "messages": messages}
+        _desk.wait_for(lambda: len(task) > 2)
+        _task = None
+    if "gone" in task:
+        raise AiError("Edição cancelada.")
+    return task["answer"] if "answer" in task else ask(messages)  # a pessoa trocou de IA durante a espera
+
+
+def waiting():
+    return _task
+
+
+def settle(**end):
+    """answer: a decisão; gone: a edição foi excluída; swap: a IA mudou."""
+    with _desk:
+        if not _task or len(_task) > 2:
+            return False
+        _task.update(end)
+        _desk.notify_all()
+        return True
 
 
 def _num(v, lo, hi, default):
@@ -201,9 +281,9 @@ def make_plan(brand, info, words, prompt, current=None, history=(), brief=None):
     messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
     for attempt in range(2):  # a API pode devolver conteúdo vazio mesmo com finish_reason=stop
         try:
-            raw = json.loads(ask(messages))
+            raw = parse(ask(messages))
             return normalize(raw, brand, words, info["duration"], bounds, bool(brief)), str(raw.get("message") or "Edição pronta.")[:600]
-        except (json.JSONDecodeError, TypeError, PlanError) as e:
+        except (json.JSONDecodeError, TypeError, AttributeError, PlanError) as e:
             print("plano inválido", attempt, repr(e))
     raise PlanError("a IA não devolveu um plano válido")
 
@@ -264,8 +344,8 @@ def choose_cuts(brand, words, n, prompt):
     for attempt in range(2):
         try:
             answer = ask(messages)
-            got = pick_cuts(json.loads(answer), lines, n)
-        except (json.JSONDecodeError, TypeError) as e:
+            got = pick_cuts(parse(answer), lines, n)
+        except (json.JSONDecodeError, TypeError, AttributeError) as e:
             print("cortes inválidos", attempt, repr(e))
             continue
         best = max(best, got, key=len)

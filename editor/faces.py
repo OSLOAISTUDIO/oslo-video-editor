@@ -1,5 +1,5 @@
 """Onde está quem fala. Acha os rostos (YuNet), compara a boca de cada um com o som (Light-ASD) e devolve a câmera:
-trechos {s, e, x0, x1, y, h} em frações do quadro (y e h do rosto). Processo próprio, como transcribe.py.
+trechos {s, e, x0, x1, y, h, low, high} em frações do quadro (y e h do rosto; low é o queixo mais baixo e high a testa mais alta). Processo próprio, como transcribe.py.
 Uso: python faces.py video inicio fim < palavras.json"""
 import json
 import subprocess
@@ -43,7 +43,8 @@ def direct(shots, words):
         s, e = shot["s"], shot["e"]
         tracks = foreground([t for t in shot["tracks"] if len(t) >= 0.4 * (e - s) * FPS])
         if not tracks:
-            cam.append({"s": s, "e": e, "x0": None})
+            seen = [p for t in foreground(shot["tracks"]) for p in t]  # visto só em parte do plano: a câmera não segue, mas a legenda desvia
+            cam.append({"s": s, "e": e, "x0": None, **(reach(seen) if seen else {})})
             continue
         def speaks(t, a, b):
             m = [p[4] for p in t if a <= p[0] < b]
@@ -68,6 +69,12 @@ def median(v):
     return sorted(v)[len(v) // 2]
 
 
+def reach(pts):
+    """Até onde o rosto desce e sobe, sem contar os 5% de leituras mais extremas."""
+    low, high = sorted(p[2] + p[3] / 2 for p in pts), sorted(p[2] - p[3] / 2 for p in pts)
+    return {"low": low[int(0.95 * (len(low) - 1))], "high": high[int(0.05 * (len(high) - 1))]}
+
+
 def follow(track, a, b):
     """Câmera parada enquanto a pessoa quase não sai do lugar; se ela anda, acompanha devagar."""
     pts = [p for p in track if a <= p[0] < b] or track
@@ -81,8 +88,8 @@ def follow(track, a, b):
         xs.append(last)
     if max(xs) - min(xs) < 0.6 * h:
         x = median([p[1] for p in pts])
-        return [{"s": a, "e": b, "x0": x, "x1": x, "y": y, "h": h}]
-    return [{"s": a + (b - a) * i / n, "e": a + (b - a) * (i + 1) / n, "x0": xs[i], "x1": xs[i + 1], "y": y, "h": h} for i in range(n)]
+        return [{"s": a, "e": b, "x0": x, "x1": x, "y": y, "h": h, **reach(pts)}]
+    return [{"s": a + (b - a) * i / n, "e": a + (b - a) * (i + 1) / n, "x0": xs[i], "x1": xs[i + 1], "y": y, "h": h, **reach(pts)} for i in range(n)]
 
 
 def mfcc(pcm):

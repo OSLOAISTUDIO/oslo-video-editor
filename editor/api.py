@@ -3,7 +3,7 @@ import json
 import os
 import re
 import shutil
-import urllib.error
+import urllib.parse
 import uuid
 from pathlib import Path
 
@@ -31,20 +31,48 @@ def text(body, key, limit):
 
 
 def state(_b=None):
-    return {"key": bool(plan.key()), "brand": worker.brand() if db.query("select 1 from brand") else None, "folder": str(db.DATA)}
+    conf = plan.config()
+    return {"ai": conf and {k: conf[k] for k in ("provider", "url", "model")}, "brand": worker.brand() if db.query("select 1 from brand") else None, "folder": str(db.DATA)}
 
 
-def save_key(body):
-    k = text(body, "key", 200)
-    if not re.fullmatch(r"[\w-]{10,}", k):
-        raise Fail(400, "Cole a chave inteira. Ela começa com sk-.")
+def ai_config(body):
+    provider = body.get("provider")
+    if provider not in plan.PROVIDERS:
+        raise Fail(400, "Escolha uma das opções de IA.")
+    url, key, old = plan.PROVIDERS[provider][1], text(body, "key", 500), plan.config()
+    if provider == "outra":
+        url = text(body, "url", 300).rstrip("/")
+        parts = urllib.parse.urlparse(url)
+        if not parts.hostname or parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1")):
+            raise Fail(400, "O endereço precisa começar com https://. Só um serviço neste computador pode usar http://localhost.")
+    if not key and old and (old["provider"], old["url"]) == (provider, url):
+        key = old["key"]  # trocar só o modelo não pede a chave de novo; endereço diferente nunca recebe a chave antiga
+    if not re.fullmatch(r"[!-~]*", key) or not key and provider not in ("outra", "claude-code"):
+        raise Fail(400, "Cole a chave inteira, sem espaços.")
+    return {"provider": provider, "url": url, "key": key, "model": plan.MODEL if provider == "deepseek" else text(body, "model", 200)}
+
+
+def list_models(body):
     try:
-        plan.check(k)
+        return plan.models(ai_config(body))
     except plan.AiError as e:
         raise Fail(400, str(e)) from e
-    f = db.DATA / "chave-deepseek.txt"
+
+
+def save_ai(body):
+    conf = ai_config(body)
+    if conf["provider"] != "claude-code":
+        if not conf["model"]:
+            raise Fail(400, "Escolha o modelo.")
+        try:
+            plan.check(conf)
+        except plan.AiError as e:
+            raise Fail(400, str(e)) from e
+    f = db.DATA / "ia.json"
     f.touch(mode=0o600)  # só o usuário deste computador lê
-    f.write_text(k)
+    f.write_text(json.dumps(conf), encoding="utf-8")
+    if conf["provider"] != "claude-code":
+        plan.settle(swap=True)
     return state()
 
 
@@ -88,6 +116,9 @@ def projects(where, *args):
     rows = db.query(f"select id, title, kind, parent_id, clips, brief, created_at from projects where {where} order by rowid", *args)
     for p in rows:
         p["versions"] = db.query("select id, n, base_n, prompt, status, message, duration, created_at from versions where project_id=? order by n", p["id"])
+        for v in p["versions"]:
+            if v["status"] == "planning" and plan.waiting():  # as edições rodam uma por vez: só pode ser esta
+                v["status"] = "waiting"
     return rows
 
 
@@ -110,8 +141,8 @@ def create_project(body):
         raise Fail(400, "Envie o vídeo antes de criar a edição.")
     if clips is not None and (type(clips) is not int or not 3 <= clips <= 10):
         raise Fail(400, "Escolha de 3 a 10 cortes.")
-    if not plan.key():
-        raise Fail(400, "Falta a chave do DeepSeek. Cole a sua em Chave de IA, na página do editor.")
+    if not plan.config():
+        raise Fail(400, "Falta escolher a IA que decide a edição. Isso é feito na página do editor, em IA.")
     title, prompt = text(body, "title", 200)[:80] or "Reel sem título", text(body, "prompt", 2000)
     p = db.insert("projects", title=title, source=key, kind="long" if clips else "reel", clips=clips)
     queue_version(p["id"], 1, prompt, None)
@@ -152,7 +183,9 @@ def adjust(pid, body):
 def remove(pid):
     p = get_project(pid)
     versions = [v for x in [p, *projects("parent_id=?", pid)] for v in x["versions"]]
-    if any(v["status"] not in ("queued", "ready", "failed") for v in versions):
+    if any(v["status"] == "waiting" for v in versions):
+        plan.settle(gone=True)
+    elif any(v["status"] not in ("queued", "ready", "failed") for v in versions):
         raise Fail(409, "Há uma edição em andamento. Espere terminar para excluir.")
     source = db.query("select source from projects where id=?", pid)[0]["source"]
     db.query("delete from projects where id=?", pid)
@@ -164,7 +197,7 @@ def remove(pid):
     return {}
 
 
-ROUTES = [("GET", "/state", state), ("POST", "/key", save_key), ("PUT", "/brand", save_brand),
+ROUTES = [("GET", "/state", state), ("POST", "/ai", save_ai), ("POST", "/ai/models", list_models), ("PUT", "/brand", save_brand),
           ("GET", "/projects", lambda _b: projects("parent_id is null")[::-1]), ("POST", "/projects", create_project),
           ("GET", rf"/projects/({UUID})", lambda p, _b: get_project(p)), ("GET", rf"/projects/({UUID})/cuts", lambda p, _b: projects("parent_id=?", p)),
           ("POST", rf"/projects/({UUID})/versions", adjust), ("DELETE", rf"/projects/({UUID})", lambda p, _b: remove(p))]

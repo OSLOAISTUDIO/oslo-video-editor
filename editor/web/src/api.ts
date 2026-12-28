@@ -3,8 +3,8 @@ export type Brand = {
   color_text: string; color_highlight: string; color_box: string; font: string; uppercase: boolean; pace: string;
   logo_key: string | null; music_key: string | null;
 };
-export type State = {key: boolean; brand: Brand | null; folder: string};
-export type Status = 'queued' | 'transcribing' | 'planning' | 'rendering' | 'ready' | 'failed';
+export type State = {ai: {provider: string; url: string; model: string} | null; brand: Brand | null; folder: string};
+export type Status = 'queued' | 'transcribing' | 'planning' | 'waiting' | 'rendering' | 'ready' | 'failed';
 export type Version = {id: string; n: number; base_n: number | null; prompt: string; status: Status; message: string; duration: number | null; created_at: string};
 export type Project = {id: string; title: string; kind: 'reel' | 'long' | 'cut'; parent_id: string | null; clips: number | null; created_at: string; versions: Version[]};
 
@@ -36,7 +36,7 @@ export async function upload(kind: 'video' | 'logo' | 'music', file: File, onPro
 export const latest = (p: Project) => p.versions[p.versions.length - 1];
 export const isBusy = (v?: Version) => !!v && !['ready', 'failed'].includes(v.status);
 export const STATUS_LABEL: Record<Status, string> = {
-  queued: 'Na fila', transcribing: 'Transcrevendo a fala', planning: 'Decidindo os cortes', rendering: 'Montando o vídeo',
+  queued: 'Na fila', transcribing: 'Transcrevendo a fala', planning: 'Decidindo os cortes', waiting: 'Esperando o Claude Code decidir', rendering: 'Montando o vídeo',
   ready: 'Pronto', failed: 'Não terminou',
 };
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : 'Algo falhou. Tente de novo.');

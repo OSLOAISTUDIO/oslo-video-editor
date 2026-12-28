@@ -1,0 +1,1 @@
+import{Tooltip as e}from"./Tooltip-DQBk_1hi.js";import{fn as t}from"./index-D9DPQdqt.js";var n=t();function r({content:t,children:r}){return n.jsx(e,{content:t,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};

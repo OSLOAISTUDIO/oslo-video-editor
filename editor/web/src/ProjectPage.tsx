@@ -104,7 +104,7 @@ export function ProjectPage({id}: {id: string}) {
                 {st === 'ready' && <Text as="p">{v.message}{v.duration ? ` ${Math.round(v.duration)} segundos.` : ''}</Text>}
                 {st === 'failed' && <Banner status="error" title={v.message || 'A edição parou no meio. Envie o pedido de novo.'} />}
                 {isBusy(v) && <ProgressBar label={STATUS_LABEL[st]} isIndeterminate />}
-                {isBusy(v) && <Text type="supporting" color="secondary">{long ? 'Pode passar de uma hora.' : 'Leva alguns minutos.'} Você pode fechar a página. Deixe só o programa aberto.</Text>}
+                {isBusy(v) && <Text type="supporting" color="secondary">{st === 'waiting' ? 'No Claude Code, peça “decida as edições pendentes do OSLO Video Editor”.' : `${long ? 'Pode passar de uma hora.' : 'Leva alguns minutos.'} Você pode fechar a página. Deixe só o programa aberto.`}</Text>}
               </li>
             );
           })}

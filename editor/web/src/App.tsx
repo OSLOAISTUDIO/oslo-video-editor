@@ -2,10 +2,10 @@ import {Button} from '@astryxdesign/core/Button';
 import {Heading} from '@astryxdesign/core/Heading';
 import {Text} from '@astryxdesign/core/Text';
 import {useEffect, useState} from 'react';
+import {AiPage} from './AiPage';
 import {api, type State} from './api';
 import {BrandForm} from './BrandForm';
 import {ClaudePage} from './ClaudePage';
-import {KeyPage} from './KeyPage';
 import logo from './logo.svg?raw';
 import {ProjectPage} from './ProjectPage';
 import {Projects} from './Projects';
@@ -42,11 +42,11 @@ export function App() {
     );
   if (!state) return <main aria-busy="true" />;
   const {brand} = state;
-  if (!state.key || !brand)
+  if (!state.ai || !brand)
     return (
       <>
         <header className="bar"><Logo /></header>
-        {!state.key ? <KeyPage state={state} onSaved={setState} /> : <BrandForm onSaved={b => { setState({...state, brand: b}); location.hash = '/'; }} />}
+        {!state.ai ? <AiPage state={state} onSaved={setState} /> : <BrandForm onSaved={b => { setState({...state, brand: b}); location.hash = '/'; }} />}
       </>
     );
 
@@ -56,14 +56,14 @@ export function App() {
       <header className="bar">
         <a href="#/" aria-label="OSLO Video Editor, início"><Logo /></a>
         <nav aria-label="Principal">
-          <a href="#/" aria-current={current(!['marca', 'chave', 'claude'].includes(route))}>Vídeos</a>
+          <a href="#/" aria-current={current(!['marca', 'ia', 'claude'].includes(route))}>Vídeos</a>
           <a href="#/marca" aria-current={current(route === 'marca')}>Marca</a>
           <a href="#/claude" aria-current={current(route === 'claude')}>Claude</a>
-          <a href="#/chave" aria-current={current(route === 'chave')}>Chave de IA</a>
+          <a href="#/ia" aria-current={current(route === 'ia')}>IA</a>
         </nav>
       </header>
       {route === 'marca' ? <BrandForm brand={brand} onSaved={b => setState({...state, brand: b})} />
-        : route === 'chave' ? <KeyPage state={state} onSaved={setState} />
+        : route === 'ia' ? <AiPage state={state} onSaved={setState} />
         : route === 'claude' ? <ClaudePage />
         : route.startsWith('v/') ? <ProjectPage key={route} id={route.slice(2)} />
         : <Projects brand={brand} />}

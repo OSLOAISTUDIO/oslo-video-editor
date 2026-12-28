@@ -11,6 +11,12 @@ import imageio_ffmpeg
 W, H, FPS = 1080, 1920, 30
 END = 2.0  # segundos da tela final
 FONTS = Path(__file__).parent / "fonts"
+# largura das letras em cada fonte, em fração do tamanho: maiúscula, minúscula, larga (M, W) e estreita (i, l)
+WIDTHS = {"Montserrat": (.48, .41, .69, .24), "Inter": (.48, .41, .69, .24), "Poppins": (.39, .36, .57, .2), "Anton": (.28, .28, .43, .17),
+          "Bebas Neue": (.31, .31, .43, .23), "Archivo Black": (.58, .47, .74, .29)}
+LINE = W - 180  # largura útil do texto
+MARGIN, FLOOR = 420, 220  # distância da legenda ao rodapé: a normal, acima dos botões do Instagram, e a menor aceita
+GAP, TITLE = 24, 72  # folga entre o queixo e o texto; tamanho do título
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()  # vem no pacote, com libass e zimg; a variável IMAGEIO_FFMPEG_EXE troca por outro
 
 
@@ -63,10 +69,34 @@ def remap_words(words, segments):
     return res
 
 
-def chunk(words, per_line, max_gap=0.6):
+def text_width(s, font, size):
+    up, low, wide, thin = WIDTHS[font]
+    return size * sum(wide if c in "mwMW" else thin if c in " iIljtf.,:;!'|" else up if c.isupper() or c.isdigit() else low for c in s)
+
+
+def wrap(texts, font, size):
+    """Divide em linhas que cabem na tela, no menor número delas e com larguras parecidas. Quem quebra é o editor, não o libass:
+    assim a altura do texto é conhecida antes do render."""
+    wide, space = [text_width(t, font, size) for t in texts], text_width(" ", font, size)
+
+    def fill(limit):
+        out, used = [], 0
+        for i, w in enumerate(wide):
+            if out and used + space + w <= limit:
+                out[-1].append(i)
+                used += space + w
+            else:
+                out.append([i])
+                used = w
+        return out
+    best = fill(LINE)
+    return next((g for g in map(fill, range(LINE // 3, LINE, 20)) if len(g) == len(best)), best)
+
+
+def chunk(words, per_line, max_gap=0.6, fits=lambda ws: True):
     lines, cur = [], []
     for w in words:
-        if cur and (len(cur) >= per_line or w["s"] - cur[-1]["e"] > max_gap or cur[-1]["w"][-1:] in ".?!"):
+        if cur and (len(cur) >= per_line or not fits([*cur, w]) or w["s"] - cur[-1]["e"] > max_gap or cur[-1]["w"][-1:] in ".?!"):
             lines.append(cur)
             cur = []
         cur.append(w)
@@ -90,9 +120,17 @@ def ass_text(s, upper=False):
     return s.upper() if upper else s
 
 
-def build_ass(words, cap, overlays):
-    ev, up, hl = [], cap["uppercase"], ass_color(cap["highlight"])[4:]
-    lines = chunk(words, cap["words_per_line"]) if cap["enabled"] else []
+def caption_size(words, cap):
+    """Uma palavra comprida não quebra: se não couber na largura, a legenda toda diminui."""
+    longest = max((text_width(ass_text(w["w"], cap["uppercase"]), cap["font"], 1) for w in words), default=0)
+    return min(cap["size"], int(LINE / longest)) if longest else cap["size"]
+
+
+def build_ass(words, cap, overlays, margin=MARGIN, rows=2):
+    """rows: quantas linhas a legenda pode ter. Cada overlay pode trazer a própria distância ao rodapé em margin."""
+    ev, up, hl, size = [], cap["uppercase"], ass_color(cap["highlight"])[4:], caption_size(words, cap)
+    split = lambda ws: wrap([ass_text(w["w"], up) for w in ws], cap["font"], size)
+    lines = chunk(words, cap["words_per_line"], fits=lambda ws: len(split(ws)) <= rows) if cap["enabled"] else []
     for i, line in enumerate(lines):
         end = line[-1]["e"]
         if i + 1 < len(lines) and lines[i + 1][0]["s"] - end < 0.3:  # evita piscar entre linhas
@@ -100,21 +138,20 @@ def build_ass(words, cap, overlays):
         for j, w in enumerate(line):  # palavra falada em destaque
             s = line[0]["s"] if j == 0 else w["s"]
             e = line[j + 1]["s"] if j + 1 < len(line) else end
-            txt = " ".join("{\\c&H%s&}%s{\\r}" % (hl, ass_text(x["w"], up)) if k == j else ass_text(x["w"], up)
-                           for k, x in enumerate(line))
-            ev.append((s, e, "Caption", txt))
-    ev += [(o["start"], o["end"], "Title", "{\\fad(150,150)}" + ass_text(o["text"])) for o in overlays]
-    body = "\n".join(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},{st},,0,0,0,,{t}" for s, e, st, t in ev if e > s)
+            txt = [("{\\c&H%s&}%s{\\r}" % (hl, ass_text(x["w"], up)) if k == j else ass_text(x["w"], up)) for k, x in enumerate(line)]
+            ev.append((s, e, "Caption", 0, "\\N".join(" ".join(txt[k] for k in row) for row in split(line))))
+    for o in overlays:
+        ws = ass_text(o["text"]).split()
+        ev.append((o["start"], o["end"], "Title", o.get("margin", 0), "{\\fad(150,150)}" + "\\N".join(" ".join(ws[k] for k in row) for row in wrap(ws, cap["font"], TITLE))))
+    body = "\n".join(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},{st},,0,0,{m},,{t}" for s, e, st, m, t in ev if e > s)
     style = "Style: {},{},{},{c},{c},{o},{o},-1,0,0,0,100,100,0,0,{},{},0,{},90,90,{},1"
-    return ("[Script Info]\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\n"
+    return ("[Script Info]\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\n"
             f"PlayResX: {W}\nPlayResY: {H}\n\n[V4+ Styles]\n"
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
             "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
             "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-            # 420px do rodapé: acima dos botões e da descrição do Instagram
-            + style.format("Caption", cap["font"], cap["size"], 1, 6, 2, 420, c=ass_color(cap["color"]), o="&H00000000")
-            # título na altura do peito: no topo cobriria o rosto em close
-            + "\n" + style.format("Title", cap["font"], 72, 3, 18, 2, 690, c=ass_color(cap["title_color"]),
+            + style.format("Caption", cap["font"], size, 1, 6, 2, margin, c=ass_color(cap["color"]), o="&H00000000")
+            + "\n" + style.format("Title", cap["font"], TITLE, 3, 18, 2, 690, c=ass_color(cap["title_color"]),
                                   o=ass_color(cap["box"]))
             + "\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" + body + "\n")
 
@@ -148,6 +185,63 @@ def shots(sg, camera):
     return out or [{"at": 0, "frames": n, "cam": {"x0": None}}]
 
 
+def view(info, sg, cam, t0=None, t1=None):
+    """Enquadramento de um pedaço: o recorte, a âncora do zoom e, em pixels da tela, onde ficam o queixo e a testa sem zoom."""
+    x0, x1, y, h = (sg["focus_x"], sg["focus_x"], sg["focus_y"], 0) if cam["x0"] is None else (cam["x0"], cam["x1"], cam["y"], cam["h"])
+    if x0 != x1 and t0 is not None:  # parte de um movimento: posição certa no começo e no fim deste pedaço
+        at = lambda t: x0 + (x1 - x0) * min(max((t - cam["s"]) / (cam["e"] - cam["s"]), 0), 1)
+        x0, x1 = at(t0), at(t1)
+    cw, ch, a, top = window(info, x0, y, h)
+    inside = lambda v: round(min(max(v, 0.25), 0.75), 3)
+    screen = lambda v: (v * info["height"] - top) / ch * H
+    low, high = (cam["low"], cam["high"]) if "low" in cam else (y + h / 2, y - h / 2) if h else (None, None)
+    return {"cw": cw, "ch": ch, "a": a, "b": window(info, x1, y, h)[2], "top": top, "fx": inside((x0 * info["width"] - a) / cw),
+            "fy": inside((y * info["height"] - top) / ch), "chin": None if low is None else screen(low), "brow": None if low is None else screen(high)}
+
+
+def place(info, segments, camera, words, plan):
+    """Legenda e título nunca sobre o rosto. Devolve (trechos com o zoom contido, títulos com posição, distância da legenda ao rodapé, linhas da legenda)."""
+    cap, size = plan["caption"], caption_size(words, plan["caption"])
+    segs, faces, at = [], [], 0.0
+    for sg in segments:
+        n = round((sg["end"] - sg["start"]) * FPS)
+        views = []
+        for sh in shots(sg, camera):
+            t = sg["start"] + sh["at"] / FPS
+            cam = sh["cam"]
+            if cam["x0"] is None and "low" not in cam:  # enquadramento pedido pela pessoa: o rosto continua lá
+                near = [c for c in camera if "low" in c and c["e"] > t and c["s"] < t + sh["frames"] / FPS]
+                cam = {**cam, "low": max(c["low"] for c in near), "high": min(c["high"] for c in near)} if near else cam
+            v = view(info, sg, cam)
+            if v["chin"] is not None:
+                views.append((sh, v))
+        top = 1.6
+        for _, v in views:  # o zoom para antes de o queixo chegar à legenda
+            anchor, room = v["fy"] * H, H - MARGIN - 2 * size - GAP
+            if v["chin"] > anchor:
+                top = min(top, max((room - anchor) / (v["chin"] - anchor), 1))
+        sg = {**sg, "zoom_from": min(sg["zoom_from"], top), "zoom_to": min(sg["zoom_to"], top)}
+        segs.append(sg)
+        for sh, v in views:
+            a, z = v["fy"] * H, (sg["zoom_from"], sg["zoom_to"])
+            faces.append((at + sh["at"] / FPS, at + (sh["at"] + sh["frames"]) / FPS, max(a + k * (v["chin"] - a) for k in z), min(a + k * (v["brow"] - a) for k in z)))
+        at += n / FPS
+    chin = max((f[2] for f in faces), default=0) + GAP
+    rows = 2 if chin + 2 * size <= H - FLOOR else 1
+    margin = round(min(max(H - chin - rows * size, FLOOR), MARGIN)) if cap["enabled"] else MARGIN
+    over = H - margin - rows * size - GAP if cap["enabled"] else H - margin  # o título fica acima da legenda
+    titles = []
+    for o in plan["overlays"]:
+        near = [f for f in faces if f[1] > o["start"] and f[0] < o["end"]]
+        chin, brow = max((f[2] for f in near), default=0) + GAP, min((f[3] for f in near), default=H) - GAP
+        tall = len(wrap(ass_text(o["text"]).split(), cap["font"], TITLE)) * TITLE + 36
+        bottom = next((b for b in (H - 690, over) if b <= over and b - tall >= chin), None)
+        if bottom is None:  # rosto em close: acima da cabeça se couber; se não, onde cobre menos
+            bottom = 280 + tall if 280 + tall <= brow or brow - 280 > over - chin else over
+        titles.append({**o, "margin": round(H - bottom + 18)})
+    return segs, titles, margin, rows
+
+
 def zoom_filter(sg, frames, at, fx, fy):
     """Zoom contínuo com precisão de subpixel (zoompan e crop tremem em zoom lento)."""
     z0, z1 = sg["zoom_from"], sg["zoom_to"]
@@ -171,18 +265,12 @@ def picture(info, crop):
 
 def render_part(src, info, sg, shot, dest, last):
     n, total = shot["frames"], round((sg["end"] - sg["start"]) * FPS)
-    d, start, c = n / FPS, sg["start"] + shot["at"] / FPS, shot["cam"]
-    x0, x1, y, h = (sg["focus_x"], sg["focus_x"], sg["focus_y"], 0) if c["x0"] is None else (c["x0"], c["x1"], c["y"], c["h"])
-    if x0 != x1:  # parte de um movimento: posição certa no começo e no fim deste pedaço
-        at = lambda t: x0 + (x1 - x0) * min(max((t - c["s"]) / (c["e"] - c["s"]), 0), 1)
-        x0, x1 = at(start), at(start + d)
-    cw, ch, a, top = window(info, x0, y, h)
-    b = window(info, x1, y, h)[2]
-    inside = lambda v: round(min(max(v, 0.25), 0.75), 3)
-    fx, fy = inside((x0 * info["width"] - a) / cw), inside((y * info["height"] - top) / ch)
+    d, start = n / FPS, sg["start"] + shot["at"] / FPS
+    v = view(info, sg, shot["cam"], start, start + d)
+    cw, ch, a, b, top = (v[k] for k in ("cw", "ch", "a", "b", "top"))
     move = f"{a:.1f}" if abs(b - a) < 1 else f"{a:.1f}+({b - a:.1f})*min(t/{d:.3f},1)"
     vf = [f"fps={FPS}", "tpad=stop_mode=clone:stop_duration=1", *picture(info, f"crop={int(cw)}:{int(ch)}:'{move}':{top:.1f}"),
-          *[z for z in [zoom_filter(sg, total, shot["at"], fx, fy)] if z], *([f"fade=t=out:st={max(d - .5, 0)}:d=0.5"] if last else []),
+          *[z for z in [zoom_filter(sg, total, shot["at"], v["fx"], v["fy"])] if z], *([f"fade=t=out:st={max(d - .5, 0)}:d=0.5"] if last else []),
           "setsar=1", "format=yuv420p"]
     fade = 0.4 if last and d > 1 else min(0.02, d / 4)  # micro-fade evita estalo no corte
     head = f"afade=t=in:d={min(0.02, d / 4)}," if shot["at"] == 0 else ""
@@ -212,16 +300,20 @@ def cover(src, info, plan, stills, dest, tmp):
     best = next((s for s in stills if any(g["start"] <= s["t"] < g["end"] for g in segs)), None)
     best = best or {"t": segs[0]["start"] + (segs[0]["end"] - segs[0]["start"]) / 2, "x": 0.5, "y": 0.4, "h": 0}
     cw, ch, x, y = window(info, best["x"], best["y"], best["h"])
-    hl, up, words = ass_color(cap["highlight"])[4:], cap["uppercase"], []
-    for i, bit in enumerate(plan["cover"].split("*")):
-        if t := ass_text(bit, up):
-            words.append("{\\c&H%s&}%s{\\r}" % (hl, t) if i % 2 else t)
-    text = " ".join(words)
-    size = 150 if len(plan["cover"]) <= 24 else 120
+    hl, up = ass_color(cap["highlight"])[4:], cap["uppercase"]
+    words = [(t, i % 2) for i, bit in enumerate(plan["cover"].split("*")) for t in ass_text(bit, up).split()]
+    chin = ((best["y"] + best["h"] / 2) * info["height"] - y) / ch * H + GAP if best["h"] else 0
+    for size in (150, 120, 100, 84) if len(plan["cover"]) <= 24 else (120, 100, 84):  # o maior texto que não cobre o rosto
+        rows = wrap([t for t, _ in words], cap["font"], size)
+        room = H - chin - len(rows) * size
+        if room >= FLOOR and max((text_width(t, cap["font"], size) for t, _ in words), default=0) <= LINE:
+            break
+    margin = round(min(max(room, FLOOR), 430))
+    text = "\\N".join(" ".join("{\\c&H%s&}%s{\\r}" % (hl, words[k][0]) if words[k][1] else words[k][0] for k in row) for row in rows)
     (tmp / "cover.ass").write_text(build_ass([], {**cap, "enabled": False}, []) + (f"Dialogue: 0,0:00:00.00,0:01:00.00,Cover,,0,0,0,,{text}\n" if text else ""), encoding="utf-8")
     fonts(tmp)
     s = (tmp / "cover.ass").read_text(encoding="utf-8").replace("\n\n[Events]", f"\nStyle: Cover,{cap['font']},{size},{ass_color(cap['color'])},{ass_color(cap['color'])},&H00000000,&H00000000,"
-                                                "-1,0,0,0,100,100,0,0,1,7,0,2,90,90,430,1\n\n[Events]", 1)
+                                                f"-1,0,0,0,100,100,0,0,1,7,0,2,90,90,{margin},1\n\n[Events]", 1)
     (tmp / "cover.ass").write_text(s, encoding="utf-8")
     shade = "geq=lum='lum(X,Y)*(1-0.6*clip((Y-880)/700,0,1))':cb='cb(X,Y)':cr='cr(X,Y)'"
     run([FFMPEG, "-y", "-v", "error", "-ss", str(best["t"]), "-i", str(src), "-frames:v", "1", "-vf",
@@ -236,7 +328,8 @@ def fonts(tmp):
 
 def render(src, info, plan, words, dest, tmp, logo=None, music=None, camera=()):
     """plan já normalizado por plan.normalize. Devolve a duração final em segundos."""
-    tmp, segs = Path(tmp), plan["segments"]
+    tmp, said = Path(tmp), remap_words(words, plan["segments"])
+    segs, titles, margin, rows = place(info, plan["segments"], camera, said, plan)
     parts = [(sg, sh) for sg in segs for sh in shots(sg, camera)]
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(lambda x: render_part(src, info, *x[1], tmp / f"p{x[0]}.mkv", plan["ending"] and x[0] == len(parts) - 1), enumerate(parts)))
@@ -246,7 +339,7 @@ def render(src, info, plan, words, dest, tmp, logo=None, music=None, camera=()):
         ending(logo, plan["caption"]["box"], tmp / "pend.mkv")
         names, total = [*names, "pend.mkv"], main + END
     (tmp / "list.txt").write_text("".join(f"file {n}\n" for n in names))
-    (tmp / "c.ass").write_text(build_ass(remap_words(words, segs), plan["caption"], plan["overlays"]), encoding="utf-8")
+    (tmp / "c.ass").write_text(build_ass(said, plan["caption"], titles, margin, rows), encoding="utf-8")
     fonts(tmp)
 
     inputs = ["-f", "concat", "-i", "list.txt"]

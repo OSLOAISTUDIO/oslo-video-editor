@@ -1,4 +1,4 @@
-"""Fila de edição: uma por vez, em uma thread. Transcreve, pede o plano ao DeepSeek e renderiza."""
+"""Fila de edição: uma por vez, em uma thread. Transcreve, pede o plano à IA e renderiza."""
 import json
 import math
 import shutil
