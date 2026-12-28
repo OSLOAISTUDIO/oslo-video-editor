@@ -21,6 +21,7 @@ import faces
 import mcp
 import plan
 import server
+import transcribe
 import worker
 from worker import BRAND_DEFAULTS as BRAND
 
@@ -165,6 +166,28 @@ class FacesTest(unittest.TestCase):
             video(f"{d}/a.mp4", 2)
             seen = worker.tool("faces.py", f"{d}/a.mp4", 0, 2, data="[]")
         self.assertEqual({c["x0"] for c in seen["camera"]}, {None})
+
+
+class ModelTest(unittest.TestCase):
+    def test_download_continues_from_where_it_stopped(self):
+        data = os.urandom(5000)
+
+        class Hub(server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                a = int(self.headers["Range"][6:-1])
+                self.send_response(206 if a < len(data) else 416)
+                self.send_header("Content-Range", f"bytes {a}-{len(data) - 1}/{len(data)}")
+                self.end_headers()
+                self.wfile.write(data[a:a + 3000])  # a conexão cai a cada 3000
+
+            def log_message(self, *_):
+                pass
+
+        hub = server.ThreadingHTTPServer(("127.0.0.1", 0), Hub)
+        threading.Thread(target=hub.serve_forever, daemon=True).start()
+        self.addCleanup(hub.shutdown)
+        with mock.patch.multiple(transcribe, HUB=f"http://127.0.0.1:{hub.server_port}", MODEL="teste", FILES=("model.bin",)), mock.patch("time.sleep"):
+            self.assertEqual((Path(transcribe.model_path()) / "model.bin").read_bytes(), data)
 
 
 class ServerTest(unittest.TestCase):

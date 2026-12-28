@@ -20,6 +20,9 @@ class BadVideo(Exception):
 
 def run(cmd, **kw):
     r = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", **kw)
+    if r.returncode == 75:  # transcribe.NO_MODEL
+        print(r.stderr[-1000:])
+        raise BadVideo("O download do modelo de transcrição não terminou. Confira a internet, espere alguns minutos e envie o pedido de novo. Ele continua de onde parou.")
     if r.returncode:
         raise RuntimeError(f"{cmd[0]} falhou: {r.stderr[-3000:]}")
     return r.stdout

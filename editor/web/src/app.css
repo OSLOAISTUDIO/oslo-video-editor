@@ -77,6 +77,7 @@ time.meta { text-align: right; }
 .claude { display: grid; gap: 56px; max-width: 608px; }
 .claude section { display: grid; gap: 16px; justify-items: start; }
 .claude ol { list-style: decimal; margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; }
+.claude a { text-underline-offset: 4px; text-decoration: underline; }
 .claude ul { list-style: none; margin: 0; padding: 0; width: 100%; }
 .address { display: block; width: 100%; padding: 16px; border: 1px solid var(--color-border); font-size: 0.875rem; overflow-wrap: anywhere; user-select: all; }
 
